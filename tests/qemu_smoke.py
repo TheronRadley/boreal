@@ -87,13 +87,13 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         type_line("selftest")
         wait_for(lambda: contains("Memory self-test passed."))
         stage = "disk detection"
+        original_disk = Path(disk_path).read_bytes() if use_disk else None
         type_line("disk status")
         if use_disk:
             wait_for(lambda: contains("Disk is not formatted for Boreal"))
             type_line("disk save")
             wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 2)
-            with open(disk_path, "rb") as disk:
-                assert disk.read(12) == b"foreign data", "unformatted disk was modified"
+            assert Path(disk_path).read_bytes() == original_disk, "unformatted disk was modified"
         else:
             wait_for(lambda: contains("No supported primary IDE disk"))
         stage = "filesystem"

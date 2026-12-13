@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define SECTORS 300u
-static uint8_t image[SECTORS][512];
+static uint8_t image[SECTORS][512], baseline[SECTORS][512];
 static int present = 1, writes, fail_after = -1;
 int ata_probe(void) { return present ? 0 : -1; }
 uint32_t ata_sectors(void) { return SECTORS; }
@@ -38,12 +38,19 @@ int main(void)
     assert(fs_write("/docs/note", "original") == 0);
     assert(disk_save() == DISK_OK);
     assert(fs_write("/docs/note", "new version") == 0);
-    writes = 0; fail_after = 3;
-    assert(disk_save() == DISK_IO_ERROR);
-    fail_after = -1;
-    assert(disk_load() == DISK_OK);
-    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
-    assert(fs_write("/docs/note", "new version") == 0);
+    memcpy(baseline, image, sizeof(image));
+    /* Every possible interrupted sector write must leave the first save valid. */
+    unsigned int data_count = (FS_SNAPSHOT_SIZE + 511u) / 512u;
+    for (unsigned int failure = 0; failure < data_count + 2; ++failure) {
+        memcpy(image, baseline, sizeof(image));
+        writes = 0; fail_after = (int)failure;
+        assert(disk_save() == DISK_IO_ERROR);
+        fail_after = -1;
+        assert(disk_load() == DISK_OK);
+        assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
+        assert(fs_write("/docs/note", "new version") == 0);
+    }
+    memcpy(image, baseline, sizeof(image));
     assert(disk_save() == DISK_OK);
     assert(fs_write("/docs/note", "unsaved") == 0);
     assert(disk_load() == DISK_OK);
