@@ -98,22 +98,32 @@ int paging_space_map_user(uint32_t space, uint32_t virt, uint32_t phys, int writ
     return 0; /* address space is not active during construction */
 }
 
-int paging_space_readable(uint32_t space, uint32_t address, uint32_t length)
+static int space_accessible(uint32_t space, uint32_t address, uint32_t length, int write)
 {
     const uint32_t start = 0x80000000u, end = 0x80400000u;
     if (!space || address < start || address > end || length > end - address) return 0;
     if (!length) return 1;
     uint32_t *dir = (uint32_t *)space;
+    uint32_t flags = PRESENT | USER | (write ? WRITABLE : 0);
     uint32_t last = address + length - 1u;
     uint32_t page = address & ~4095u;
     for (;;) {
         uint32_t entry = dir[page >> 22];
-        if ((entry & (PRESENT | USER)) != (PRESENT | USER)) return 0;
+        if ((entry & flags) != flags) return 0;
         uint32_t *table = (uint32_t *)(entry & ~4095u);
-        if ((table[(page >> 12) & 1023u] & (PRESENT | USER)) != (PRESENT | USER)) return 0;
+        if ((table[(page >> 12) & 1023u] & flags) != flags) return 0;
         if (page == (last & ~4095u)) return 1;
         page += PAGE_SIZE;
     }
+}
+
+int paging_space_readable(uint32_t space, uint32_t address, uint32_t length)
+{
+    return space_accessible(space, address, length, 0);
+}
+int paging_space_writable(uint32_t space, uint32_t address, uint32_t length)
+{
+    return space_accessible(space, address, length, 1);
 }
 
 void paging_space_activate(uint32_t space)

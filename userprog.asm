@@ -116,6 +116,67 @@ user_segments_start:
 .endmsg:
 user_segments_end:
 
+global user_file_start, user_file_end
+user_file_start:
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x00100000          ; kernel destination must be rejected
+    mov edx, 5
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x80000000          ; read-only code page must be rejected
+    mov edx, 5
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x00100000          ; invalid path pointer must be rejected
+    mov ecx, 0x80001F00
+    mov edx, 5
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x80001FFF          ; buffer crosses into unmapped page
+    mov edx, 2
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x80001F00
+    mov edx, 5
+    int 0x80
+    cmp eax, 5
+    jne .failed
+    mov eax, 1
+    mov ebx, 0x80001F00
+    mov ecx, 5
+    int 0x80
+    mov eax, 1
+    mov ebx, 0x80000000 + (.newline - user_file_start)
+    mov ecx, 1
+    int 0x80
+    mov eax, 2                   ; read timer ticks
+    int 0x80
+    cmp eax, -1
+    je .failed
+    xor eax, eax
+    xor ebx, ebx
+    int 0x80
+.failed:
+    xor eax, eax
+    mov ebx, 1
+    int 0x80
+    ud2
+.path: db 'note', 0
+.newline: db 10
+user_file_end:
+
 global user_spin_start, user_spin_end
 user_spin_start:
     jmp user_spin_start

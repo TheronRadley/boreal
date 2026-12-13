@@ -17,6 +17,7 @@ extern const char user_elf_example[];
 #define DECL_IMAGE(name) extern const uint8_t user_##name##_start[], user_##name##_end[]
 DECL_IMAGE(hello); DECL_IMAGE(fault); DECL_IMAGE(io); DECL_IMAGE(badptr);
 DECL_IMAGE(segments); DECL_IMAGE(spin); DECL_IMAGE(boundary); DECL_IMAGE(wcode);
+DECL_IMAGE(file);
 
 static int running, reason;
 static uint32_t deadline, exit_code, active_space;
@@ -62,6 +63,35 @@ int syscall_dispatch(struct syscall_frame *frame)
         const char *text = (const char *)ptr;
         for (uint32_t i = 0; i < len; ++i) vga_putc(text[i]);
         frame->eax = len;
+        return 0;
+    }
+    if (frame->eax == 2) {
+        frame->eax = timer_ticks();
+        return 0;
+    }
+    if (frame->eax == 3) {
+        /* Copy and validate the path before touching the filesystem. */
+        char path[128];
+        uint32_t ptr = frame->ebx, capacity = frame->edx;
+        unsigned int i;
+        if (capacity > MAX_WRITE) { frame->eax = 0xFFFFFFFFu; return 0; }
+        for (i = 0; i < sizeof(path); ++i) {
+            if (ptr > 0xFFFFFFFFu - i || !paging_space_readable(active_space, ptr + i, 1)) {
+                frame->eax = 0xFFFFFFFFu; return 0;
+            }
+            path[i] = *(const char *)(ptr + i);
+            if (!path[i]) break;
+        }
+        if (i == sizeof(path) || !paging_space_writable(active_space, frame->ecx, capacity)) {
+            frame->eax = 0xFFFFFFFFu; return 0;
+        }
+        const char *text = fs_read(fs_resolve(path));
+        if (!text) { frame->eax = 0xFFFFFFFFu; return 0; }
+        uint32_t count = 0;
+        while (count < capacity && text[count]) ++count;
+        char *destination = (char *)frame->ecx;
+        for (uint32_t j = 0; j < count; ++j) destination[j] = text[j];
+        frame->eax = count;
         return 0;
     }
     frame->eax = 0xFFFFFFFFu;
@@ -125,9 +155,9 @@ void user_run_builtin(const char *name)
 {
 #define RUN(n) if (equal(name, #n)) { run_flat(user_##n##_start, (size_t)((uintptr_t)user_##n##_end - (uintptr_t)user_##n##_start)); return; }
     RUN(hello); RUN(fault); RUN(io); RUN(badptr); RUN(segments); RUN(spin);
-    RUN(boundary); RUN(wcode);
+    RUN(boundary); RUN(wcode); RUN(file);
 #undef RUN
-    vga_puts("Usage: run hello|fault|io|badptr|segments|spin|boundary|wcode\n");
+    vga_puts("Usage: run hello|fault|io|badptr|segments|spin|boundary|wcode|file\n");
 }
 static int hex_value(char c)
 {

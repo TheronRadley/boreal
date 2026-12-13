@@ -156,8 +156,9 @@ static int address_space_test(void)
     first = paging_space_create(); second = paging_space_create();
     if (!a || !b || !first || !second) goto done;
     *(uint32_t *)a = 0x11112222u; *(uint32_t *)b = 0x33334444u;
-    if (paging_space_map_user(first, virt, a, 1) || paging_space_map_user(second, virt, b, 1)) goto done;
-    if (!paging_space_readable(first, virt, 4) || paging_space_readable(first, virt - 1, 2) ||
+    if (paging_space_map_user(first, virt, a, 1) || paging_space_map_user(second, virt, b, 0)) goto done;
+    if (!paging_space_readable(first, virt, 4) || !paging_space_writable(first, virt, 4) ||
+        paging_space_writable(second, virt, 4) || paging_space_readable(first, virt - 1, 2) ||
         paging_space_readable(first, 0x00100000u, 1)) goto done;
     paging_space_activate(first);
     if (*(volatile uint32_t *)virt == 0x11112222u) {
