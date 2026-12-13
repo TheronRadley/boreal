@@ -42,6 +42,7 @@ run hello               run a built-in ring-3 demonstration
 run fault               demonstrate a contained user page fault
 example                 create a sample ELF executable in RAM
 runelf hello.elf        run the sample after using example
+parallel spin hello     run two programs with timer preemption
 mkdir notes             create a directory
 cd notes                change directory
 pwd                     print current directory
@@ -110,10 +111,20 @@ The experimental `int 0x80` ABI uses these calls:
 Write and file-read return a byte count, or `0xffffffff` on invalid arguments;
 unknown calls also return `0xffffffff`. File reads use the shell's current
 working directory, have no permissions, and can access any existing RAM file.
-The shell waits for one foreground program; there is no multitasking or
-background execution. Programs that fault or exceed the approximately
-three-second watchdog return to the shell. This is a prototype, **not a
-hardened security boundary**; use only trusted code in a disposable VM.
+`parallel <first> <second>` runs two built-in programs, two supported
+hex-encoded ELF files, or one of each. For example, after `example`, try:
+
+```text
+parallel spin hello.elf
+```
+
+A PIT-driven round-robin scheduler switches between the two user tasks every
+five timer ticks. Each task gets its own page directory and approximately three
+seconds of user-mode CPU ticks before the watchdog stops it. If one task exits
+or faults, the other continues. The shell waits until both finish; there are no
+background jobs or process-management commands. x87/FPU and SIMD are disabled
+because their state is not yet saved across task switches. This is a prototype,
+**not a hardened security boundary**; use only trusted code in a disposable VM.
 
 ### Saving files to a virtual disk
 
@@ -159,13 +170,13 @@ and is not directly readable by Windows.
   497 days). CPU exceptions display the error code and registers; page faults
   also display CR2. A small in-memory boot log is available via `dmesg`.
 - Paging identity maps the first 128 MiB as supervisor-only (except page zero).
-  A single foreground user program can run in ring 3 with user-accessible code
-  and stack pages, a TSS kernel interrupt stack, and a small `int 0x80` ABI.
-  Each run creates a separate page directory, shares supervisor-only identity
-  mappings with the kernel, and frees its mappings on exit. There is still no
-  multitasking or users/permissions, and the ELF loader handles only a small
-  subset. Non-PAE x86 has no NX protection here; this is not a hardened
-  security boundary.
+  Up to two foreground user tasks run in ring 3 with separate page directories,
+  user code/stack pages, a shared TSS kernel interrupt stack, and a small
+  `int 0x80` ABI. A timer-driven scheduler switches their register contexts
+  and address spaces; it does not preempt kernel code or support background
+  jobs. There are no users/permissions, the ELF loader handles only a small
+  subset, and x87/SIMD are disabled. Non-PAE x86 has no NX protection here;
+  this is not a hardened security boundary.
 - The disk driver supports only a legacy IDE primary master with 512-byte
   sectors; persistence is explicit snapshot save/load, not automatic. There
   is no installer, saved system settings, networking, USB, sound, or graphical
@@ -174,7 +185,7 @@ and is not directly readable by Windows.
 - BIOS/legacy VGA and GRUB boot are targeted; UEFI boot and physical hardware
   compatibility are not established. Test in a virtual machine first.
 
-Future work should strengthen the block/filesystem layer and add preemptive
-scheduling, richer syscalls, and more complete ELF and application support.
+Future work should strengthen the block/filesystem layer and extend scheduling,
+syscalls, ELF support, and application/process management.
 Only after those foundations are tested should networking, a desktop, broader
 hardware support, and installation features be built on top.

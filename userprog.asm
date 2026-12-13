@@ -116,6 +116,12 @@ user_segments_start:
 .endmsg:
 user_segments_end:
 
+global user_fpu_start, user_fpu_end
+user_fpu_start:
+    fninit                       ; FPU use traps until state switching exists
+    ud2
+user_fpu_end:
+
 global user_segmentswait_start, user_segmentswait_end
 user_segmentswait_start:
     xor eax, eax

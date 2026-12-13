@@ -18,7 +18,7 @@ extern const char user_elf_example[];
 #define DECL_IMAGE(name) extern const uint8_t user_##name##_start[], user_##name##_end[]
 DECL_IMAGE(hello); DECL_IMAGE(fault); DECL_IMAGE(io); DECL_IMAGE(badptr);
 DECL_IMAGE(segments); DECL_IMAGE(spin); DECL_IMAGE(boundary); DECL_IMAGE(wcode);
-DECL_IMAGE(file); DECL_IMAGE(segmentswait);
+DECL_IMAGE(file); DECL_IMAGE(segmentswait); DECL_IMAGE(fpu);
 
 #define MAX_TASKS 2u
 #define QUANTUM_TICKS 5u
@@ -34,7 +34,7 @@ struct user_task {
 static struct user_task tasks[MAX_TASKS];
 static unsigned int task_count, current_task, slice_ticks;
 static int running;
-static uint8_t hex_image[4096];
+static uint8_t hex_images[MAX_TASKS][4096];
 
 static int equal(const char *a, const char *b)
 {
@@ -232,7 +232,7 @@ static int builtin(const char *name, struct launch_image *image)
         (uint32_t)((uintptr_t)user_##n##_end - (uintptr_t)user_##n##_start), 0, 0, USER_BASE, 0}; \
     return 0; }
     FIND(hello); FIND(fault); FIND(io); FIND(badptr); FIND(segments); FIND(spin);
-    FIND(boundary); FIND(wcode); FIND(file); FIND(segmentswait);
+    FIND(boundary); FIND(wcode); FIND(file); FIND(segmentswait); FIND(fpu);
 #undef FIND
     return -1;
 }
@@ -240,22 +240,23 @@ void user_run_builtin(const char *name)
 {
     struct launch_image image;
     if (!builtin(name, &image)) run_image(&image);
-    else vga_puts("Usage: run hello|fault|io|badptr|segments|spin|boundary|wcode|file|segmentswait\n");
+    else vga_puts("Usage: run hello|fault|io|badptr|segments|spin|boundary|wcode|file|segmentswait|fpu\n");
 }
+static int parallel_image(const char *name, unsigned int slot, struct launch_image *image);
 void user_run_parallel(char *args)
 {
     while (*args == ' ') ++args;
     char *second = args;
     while (*second && *second != ' ') ++second;
-    if (!*second) { vga_puts("Usage: parallel <builtin> <builtin>\n"); return; }
+    if (!*second) { vga_puts("Usage: parallel <builtin-or-ELF> <builtin-or-ELF>\n"); return; }
     *second++ = 0;
     while (*second == ' ') ++second;
     char *end = second;
     while (*end && *end != ' ') ++end;
     while (*end == ' ') *end++ = 0;
     struct launch_image images[2];
-    if (*end || !*args || !*second || builtin(args, &images[0]) || builtin(second, &images[1])) {
-        vga_puts("Usage: parallel <builtin> <builtin>\n"); return;
+    if (*end || !*args || !*second || parallel_image(args, 0, &images[0]) || parallel_image(second, 1, &images[1])) {
+        vga_puts("Usage: parallel <builtin-or-ELF> <builtin-or-ELF>\n"); return;
     }
     run_images(images, 2);
 }
@@ -266,7 +267,7 @@ static int hex_value(char c)
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
-static int decode_hex(const char *path, size_t *out_length)
+static int decode_hex(const char *path, uint8_t *buffer, size_t *out_length)
 {
     const char *text = fs_read(fs_resolve(path));
     if (!text) { vga_puts("Executable file not found.\n"); return -1; }
@@ -278,8 +279,8 @@ static int decode_hex(const char *path, size_t *out_length)
         if (value < 0) { vga_puts("Executable must contain hexadecimal bytes.\n"); return -1; }
         if (high < 0) high = value;
         else {
-            if (length == sizeof(hex_image)) { vga_puts("Executable too large.\n"); return -1; }
-            hex_image[length++] = (uint8_t)((high << 4) | value);
+            if (length == sizeof(hex_images[0])) { vga_puts("Executable too large.\n"); return -1; }
+            buffer[length++] = (uint8_t)((high << 4) | value);
             high = -1;
         }
     }
@@ -290,22 +291,39 @@ static int decode_hex(const char *path, size_t *out_length)
 void user_run_hex(const char *path)
 {
     size_t length;
-    if (!decode_hex(path, &length)) run_flat(hex_image, length);
+    if (!decode_hex(path, hex_images[0], &length)) run_flat(hex_images[0], length);
 }
 void user_run_elf(const char *path)
 {
     size_t length;
     struct elf_image elf;
-    if (decode_hex(path, &length)) return;
-    if (elf_parse(hex_image, length, &elf)) {
+    if (decode_hex(path, hex_images[0], &length)) return;
+    if (elf_parse(hex_images[0], length, &elf)) {
         vga_puts("Unsupported or invalid ELF32 executable.\n"); return;
     }
     struct launch_image image = {
-        hex_image + elf.code.offset, elf.has_data ? hex_image + elf.data.offset : 0,
+        hex_images[0] + elf.code.offset, elf.has_data ? hex_images[0] + elf.data.offset : 0,
         elf.code.vaddr, elf.code.file_size, elf.data.vaddr, elf.data.file_size,
         elf.entry, elf.has_data
     };
     run_image(&image);
+}
+
+static int parallel_image(const char *name, unsigned int slot, struct launch_image *image)
+{
+    if (!builtin(name, image)) return 0;
+    size_t length;
+    struct elf_image elf;
+    uint8_t *buffer = hex_images[slot];
+    if (decode_hex(name, buffer, &length)) return -1;
+    if (elf_parse(buffer, length, &elf)) {
+        vga_puts("Unsupported or invalid ELF32 executable.\n"); return -1;
+    }
+    *image = (struct launch_image){buffer + elf.code.offset,
+        elf.has_data ? buffer + elf.data.offset : 0,
+        elf.code.vaddr, elf.code.file_size, elf.data.vaddr, elf.data.file_size,
+        elf.entry, elf.has_data};
+    return 0;
 }
 
 void user_install_example(void)

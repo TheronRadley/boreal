@@ -25,6 +25,11 @@ void paging_init(void)
     __asm__ volatile ("mov %%cr0, %0" : "=r" (cr0));
     cr0 |= 0x8001000Cu; /* paging, write-protect, and disabled FPU (EM/TS) */
     __asm__ volatile ("mov %0, %%cr0" : : "r" (cr0) : "memory");
+    /* No FPU/SIMD state switching exists yet; trap x87 and disable SSE/XSAVE. */
+    uint32_t cr4;
+    __asm__ volatile ("mov %%cr4, %0" : "=r" (cr4));
+    cr4 &= ~((1u << 9) | (1u << 10) | (1u << 18));
+    __asm__ volatile ("mov %0, %%cr4" : : "r" (cr4) : "memory");
 }
 
 static int map(uint32_t virt, uint32_t phys, int user, int writable)

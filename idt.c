@@ -5,6 +5,12 @@
 #include "user.h"
 #include <stddef.h>
 
+/* Keep C layouts in sync with irq.asm's 32-bit push/iret frames. */
+typedef char trap_layout_check[(sizeof(struct trap_registers) == 48) ? 1 : -1];
+typedef char irq_layout_check[(offsetof(struct irq_frame, eip) == 52 && offsetof(struct irq_frame, user_ss) == 68) ? 1 : -1];
+typedef char exception_layout_check[(offsetof(struct exception_frame, eip) == 56 && offsetof(struct exception_frame, user_ss) == 72) ? 1 : -1];
+typedef char syscall_layout_check[(offsetof(struct syscall_frame, eip) == 48 && offsetof(struct syscall_frame, user_ss) == 64) ? 1 : -1];
+
 struct idt_entry {
     uint16_t offset_low;
     uint16_t selector;
