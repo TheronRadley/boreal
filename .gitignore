@@ -1,0 +1,6 @@
+*.o
+*.d
+boreal.bin
+boreal.iso
+/iso/
+/tests/fs_test

@@ -13,5 +13,6 @@ SECTIONS
         *(.bss*)
         __bss_end = .;
     }
+    __kernel_end = .;
     /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }
