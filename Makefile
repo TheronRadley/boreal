@@ -1,0 +1,40 @@
+CROSS_CC := $(shell command -v i686-elf-gcc 2>/dev/null)
+ifneq ($(CROSS_CC),)
+CC := i686-elf-gcc
+LD := i686-elf-ld
+else
+CC := gcc
+LD := ld
+endif
+NASM := nasm
+CFLAGS := -std=c99 -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -fno-pie -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -Wall -Wextra -Werror -O2
+LDFLAGS := -m elf_i386 -T linker.ld -nostdlib
+C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c
+OBJECTS := boot.o irq.o $(C_SOURCES:.c=.o)
+
+.PHONY: all clean iso run
+all: boreal.bin
+
+boreal.bin: $(OBJECTS) linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
+
+%.o: %.c
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+%.o: %.asm
+	$(NASM) -f elf32 $< -o $@
+
+iso: boreal.bin grub.cfg
+	mkdir -p iso/boot/grub
+	cp boreal.bin iso/boot/boreal.bin
+	cp grub.cfg iso/boot/grub/grub.cfg
+	grub-mkrescue -o boreal.iso iso
+
+run: iso
+	qemu-system-i386 -cdrom boreal.iso
+
+clean:
+	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso
+	rm -rf iso
+
+-include $(C_SOURCES:.c=.d)
