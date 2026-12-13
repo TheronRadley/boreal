@@ -5,6 +5,12 @@
 #include "user.h"
 #include <stddef.h>
 
+/* Keep C layouts in sync with irq.asm's 32-bit push/iret frames. */
+typedef char trap_layout_check[(sizeof(struct trap_registers) == 48) ? 1 : -1];
+typedef char irq_layout_check[(offsetof(struct irq_frame, eip) == 52 && offsetof(struct irq_frame, user_ss) == 68) ? 1 : -1];
+typedef char exception_layout_check[(offsetof(struct exception_frame, eip) == 56 && offsetof(struct exception_frame, user_ss) == 72) ? 1 : -1];
+typedef char syscall_layout_check[(offsetof(struct syscall_frame, eip) == 48 && offsetof(struct syscall_frame, user_ss) == 64) ? 1 : -1];
+
 struct idt_entry {
     uint16_t offset_low;
     uint16_t selector;
@@ -97,7 +103,7 @@ void irq_register_handler(uint8_t irq, irq_handler_t handler)
     if (irq >= 8 && handler) outb(0x21, (uint8_t)(inb(0x21) & ~(1u << 2)));
 }
 
-int irq_dispatch(const struct irq_frame *frame)
+int irq_dispatch(struct irq_frame *frame)
 {
     uint32_t irq = frame->irq;
     if (irq >= 16) return 0;
@@ -114,28 +120,27 @@ int irq_dispatch(const struct irq_frame *frame)
     if (handlers[irq]) handlers[irq]();
     if (irq >= 8) outb(0xA0, 0x20);
     outb(0x20, 0x20);
-    return irq == 0 && (frame->cs & 3u) == 3u && user_timeout_check();
+    return irq == 0 && (frame->cs & 3u) == 3u && user_timer_interrupt(frame);
 }
 
-int exception_dispatch(const struct exception_frame *frame)
+int exception_dispatch(struct exception_frame *frame)
 {
     __asm__ volatile ("cli");
     if ((frame->cs & 3u) == 3u && user_active()) {
-        user_fault(frame->vector, frame->error, frame->eip);
-        return 1;
+        return user_fault(frame);
     }
     vga_puts("\nCPU exception "); console_hex(frame->vector);
     vga_puts(" error "); console_hex(frame->error);
     vga_puts("\nEIP "); console_hex(frame->eip);
     vga_puts(" CS "); console_hex(frame->cs);
     vga_puts(" EFLAGS "); console_hex(frame->eflags);
-    vga_puts("\nEAX "); console_hex(frame->eax);
-    vga_puts(" EBX "); console_hex(frame->ebx);
-    vga_puts(" ECX "); console_hex(frame->ecx);
-    vga_puts(" EDX "); console_hex(frame->edx);
-    vga_puts("\nESI "); console_hex(frame->esi);
-    vga_puts(" EDI "); console_hex(frame->edi);
-    vga_puts(" EBP "); console_hex(frame->ebp);
+    vga_puts("\nEAX "); console_hex(frame->regs.eax);
+    vga_puts(" EBX "); console_hex(frame->regs.ebx);
+    vga_puts(" ECX "); console_hex(frame->regs.ecx);
+    vga_puts(" EDX "); console_hex(frame->regs.edx);
+    vga_puts("\nESI "); console_hex(frame->regs.esi);
+    vga_puts(" EDI "); console_hex(frame->regs.edi);
+    vga_puts(" EBP "); console_hex(frame->regs.ebp);
     if (frame->vector == 14) {
         uint32_t address;
         __asm__ volatile ("mov %%cr2, %0" : "=r" (address));

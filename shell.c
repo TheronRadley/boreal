@@ -19,7 +19,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
+    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
 };
 
 static int equal(const char *a, const char *b)
@@ -147,6 +147,32 @@ static void edit_file(const char *path)
         vga_puts("Could not save file.\n");
     else vga_puts("Saved in memory (use disk save for persistence).\n");
 }
+static int address_space_test(void)
+{
+    const uint32_t virt = 0x80002000u;
+    uint32_t first = 0, second = 0, a = 0, b = 0;
+    int ok = 0;
+    a = frame_alloc(); b = frame_alloc();
+    first = paging_space_create(); second = paging_space_create();
+    if (!a || !b || !first || !second) goto done;
+    *(uint32_t *)a = 0x11112222u; *(uint32_t *)b = 0x33334444u;
+    if (paging_space_map_user(first, virt, a, 1) || paging_space_map_user(second, virt, b, 0)) goto done;
+    if (!paging_space_readable(first, virt, 4) || !paging_space_writable(first, virt, 4) ||
+        paging_space_writable(second, virt, 4) || paging_space_readable(first, virt - 1, 2) ||
+        paging_space_readable(first, 0x00100000u, 1)) goto done;
+    paging_space_activate(first);
+    if (*(volatile uint32_t *)virt == 0x11112222u) {
+        paging_space_activate(second);
+        if (*(volatile uint32_t *)virt == 0x33334444u) ok = 1;
+    }
+    paging_activate_kernel();
+done:
+    if (first) paging_space_destroy(first);
+    if (second) paging_space_destroy(second);
+    if (a) frame_free(a);
+    if (b) frame_free(b);
+    return ok;
+}
 static void selftest(void)
 {
     uint32_t before = memory_free_frames();
@@ -163,7 +189,7 @@ static void selftest(void)
         }
         frame_free(frame);
     }
-    if (memory_free_frames() != before) ok = 0;
+    if (!address_space_test() || memory_free_frames() != before) ok = 0;
     void *a = kmalloc(13), *b = kmalloc(1000);
     if (!a || !b || ((size_t)a & 7u) || ((size_t)b & 7u)) ok = 0;
     kfree(a); kfree(b);
@@ -204,7 +230,7 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest disk run runhex ls pwd cd mkdir touch write cat rm edit\n"
+                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
@@ -233,7 +259,10 @@ static void execute(char *line)
         vga_puts(" / "); console_u32(memory_total_frames() * 4);
         vga_puts(" KiB (first 128 MiB, excluding kernel and reserved regions)\n");
     } else if (equal(cmd, "run")) user_run_builtin(args);
+    else if (equal(cmd, "parallel")) user_run_parallel(args);
     else if (equal(cmd, "runhex")) user_run_hex(args);
+    else if (equal(cmd, "runelf")) user_run_elf(args);
+    else if (equal(cmd, "example")) user_install_example();
     else if (equal(cmd, "disk")) disk_command(args);
     else if (equal(cmd, "dmesg")) log_print();
     else if (equal(cmd, "selftest")) selftest();

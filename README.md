@@ -40,6 +40,9 @@ selftest                basic frame and kernel heap tests
 dmesg                   boot log
 run hello               run a built-in ring-3 demonstration
 run fault               demonstrate a contained user page fault
+example                 create a sample ELF executable in RAM
+runelf hello.elf        run the sample after using example
+parallel spin hello     run two programs with timer preemption
 mkdir notes             create a directory
 cd notes                change directory
 pwd                     print current directory
@@ -78,13 +81,50 @@ page, starts at its first byte, and has one writable stack page at
 `0x80001000` (initial ESP `0x80002000`). General registers start at zero.
 The current filesystem's text-size limit constrains practical program size.
 
-The experimental `int 0x80` ABI offers only `eax=0` (exit, status in `ebx`)
-and `eax=1` (write up to 512 bytes from user-readable `ebx`, length in `ecx`;
-returns the count in `eax`, or `0xffffffff` for invalid arguments). Unknown
-calls return `0xffffffff`. The shell waits for the single foreground program;
-there are no other processes, file syscalls, or background execution. Programs
-that fault or exceed the watchdog return to the shell. This is a prototype,
-not a hardened security boundary; use only trusted code in a disposable VM.
+A limited static ELF32 loader is also available:
+
+```text
+example
+runelf hello.elf
+```
+
+`example` creates a hex-encoded ELF sample in the current RAM directory and
+never overwrites an existing `hello.elf`. `runelf <file>` decodes a text file
+of hexadecimal bytes, validates its ELF headers, and runs it. It supports only
+little-endian i386 ET_EXEC files with one read/execute PT_LOAD contained in
+the code page and an optional read/write PT_LOAD contained in the data page at
+`0x80002000`. The entry point must lie in file-backed code. Data beyond the
+file size up to the segment memory size is zero-filled. Dynamic linking,
+interpreters, TLS, relocations, extra load segments, and executable stacks are
+not supported. Common system ELF binaries will not work.
+
+The experimental `int 0x80` ABI uses these calls:
+
+- `eax=0`: exit with status in `ebx`.
+- `eax=1`: write up to 512 bytes from user-readable `ebx`, length in `ecx`.
+- `eax=2`: return the current PIT tick counter.
+- `eax=3`: read the beginning of a RAM filesystem text file. `ebx` points to a
+  null-terminated path of at most 127 bytes, `ecx` to a writable user buffer,
+  and `edx` is its capacity (at most 512). Returns the bytes copied; it does
+  not append a null terminator or maintain a file offset.
+
+Write and file-read return a byte count, or `0xffffffff` on invalid arguments;
+unknown calls also return `0xffffffff`. File reads use the shell's current
+working directory, have no permissions, and can access any existing RAM file.
+`parallel <first> <second>` runs two built-in programs, two supported
+hex-encoded ELF files, or one of each. For example, after `example`, try:
+
+```text
+parallel spin hello.elf
+```
+
+A PIT-driven round-robin scheduler switches between the two user tasks every
+five timer ticks. Each task gets its own page directory and approximately three
+seconds of user-mode CPU ticks before the watchdog stops it. If one task exits
+or faults, the other continues. The shell waits until both finish; there are no
+background jobs or process-management commands. x87/FPU and SIMD are disabled
+because their state is not yet saved across task switches. This is a prototype,
+**not a hardened security boundary**; use only trusted code in a disposable VM.
 
 ### Saving files to a virtual disk
 
@@ -130,11 +170,13 @@ and is not directly readable by Windows.
   497 days). CPU exceptions display the error code and registers; page faults
   also display CR2. A small in-memory boot log is available via `dmesg`.
 - Paging identity maps the first 128 MiB as supervisor-only (except page zero).
-  A single foreground user program can run in ring 3 with user-accessible code
-  and stack pages, a TSS kernel interrupt stack, and two `int 0x80` calls.
-  These mappings are removed on exit; there is no per-process page directory,
-  multitasking, full executable format, or users/permissions. Non-PAE x86 has
-  no NX protection here, and the system is not a hardened security boundary.
+  Up to two foreground user tasks run in ring 3 with separate page directories,
+  user code/stack pages, a shared TSS kernel interrupt stack, and a small
+  `int 0x80` ABI. A timer-driven scheduler switches their register contexts
+  and address spaces; it does not preempt kernel code or support background
+  jobs. There are no users/permissions, the ELF loader handles only a small
+  subset, and x87/SIMD are disabled. Non-PAE x86 has no NX protection here;
+  this is not a hardened security boundary.
 - The disk driver supports only a legacy IDE primary master with 512-byte
   sectors; persistence is explicit snapshot save/load, not automatic. There
   is no installer, saved system settings, networking, USB, sound, or graphical
@@ -143,7 +185,7 @@ and is not directly readable by Windows.
 - BIOS/legacy VGA and GRUB boot are targeted; UEFI boot and physical hardware
   compatibility are not established. Test in a virtual machine first.
 
-Future work should strengthen the block/filesystem layer and add separate
-address spaces, preemptive scheduling, richer syscalls, and an ELF loader.
+Future work should strengthen the block/filesystem layer and extend scheduling,
+syscalls, ELF support, and application/process management.
 Only after those foundations are tested should networking, a desktop, broader
 hardware support, and installation features be built on top.

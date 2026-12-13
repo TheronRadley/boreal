@@ -116,8 +116,111 @@ user_segments_start:
 .endmsg:
 user_segments_end:
 
+global user_fpu_start, user_fpu_end
+user_fpu_start:
+    fninit                       ; FPU use traps until state switching exists
+    ud2
+user_fpu_end:
+
+global user_segmentswait_start, user_segmentswait_end
+user_segmentswait_start:
+    xor eax, eax
+    mov ds, ax
+    mov edi, 0x12345678          ; must survive timer preemption
+    mov eax, 2
+    int 0x80
+    mov esi, eax
+.wait:
+    mov eax, 2
+    int 0x80
+    sub eax, esi
+    cmp eax, 15
+    jb .wait
+    cmp edi, 0x12345678
+    jne .failed
+    mov eax, 1
+    mov ebx, 0x80000000 + (.msg - user_segmentswait_start)
+    mov ecx, .endmsg - .msg
+    int 0x80
+    xor eax, eax
+    xor ebx, ebx
+    int 0x80
+.failed:
+    xor eax, eax
+    mov ebx, 1
+    int 0x80
+    ud2
+.msg: db 'Preempted segments and registers preserved.', 10
+.endmsg:
+user_segmentswait_end:
+
+global user_file_start, user_file_end
+user_file_start:
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x00100000          ; kernel destination must be rejected
+    mov edx, 5
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x80000000          ; read-only code page must be rejected
+    mov edx, 5
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x00100000          ; invalid path pointer must be rejected
+    mov ecx, 0x80001F00
+    mov edx, 5
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x80001FFF          ; buffer crosses into unmapped page
+    mov edx, 2
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 3
+    mov ebx, 0x80000000 + (.path - user_file_start)
+    mov ecx, 0x80001F00
+    mov edx, 5
+    int 0x80
+    cmp eax, 5
+    jne .failed
+    mov eax, 1
+    mov ebx, 0x80001F00
+    mov ecx, 5
+    int 0x80
+    mov eax, 1
+    mov ebx, 0x80000000 + (.newline - user_file_start)
+    mov ecx, 1
+    int 0x80
+    mov eax, 2                   ; read timer ticks
+    int 0x80
+    cmp eax, -1
+    je .failed
+    xor eax, eax
+    xor ebx, ebx
+    int 0x80
+.failed:
+    xor eax, eax
+    mov ebx, 1
+    int 0x80
+    ud2
+.path: db 'note', 0
+.newline: db 10
+user_file_end:
+
 global user_spin_start, user_spin_end
 user_spin_start:
     jmp user_spin_start
 user_spin_end:
+global user_elf_example
+user_elf_example:
+    incbin "examples/hello.elf.hex"
+    db 0
 section .note.GNU-stack noalloc noexec nowrite progbits
