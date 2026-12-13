@@ -6,6 +6,7 @@
 #include "timer.h"
 #include "fs.h"
 #include "log.h"
+#include "paging.h"
 #include <stdint.h>
 
 void kernel_main(uint32_t magic, uint32_t multiboot_info)
@@ -19,8 +20,10 @@ void kernel_main(uint32_t magic, uint32_t multiboot_info)
     memory_init(multiboot_info);
     log_message("Physical memory map initialized (up to 128 MiB).");
     fs_init();
-    log_message("Volatile RAM filesystem initialized.");
+    log_message("RAM filesystem initialized; disk save/load is manual.");
     idt_init();
+    paging_init();
+    log_message("Supervisor paging enabled; page zero is unmapped.");
     timer_init();
     keyboard_init();
     log_message("IDT, PIC, PIT, and PS/2 keyboard initialized.");

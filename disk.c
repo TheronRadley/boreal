@@ -1,0 +1,124 @@
+#include "disk.h"
+#include "ata.h"
+#include "fs.h"
+#include <stdint.h>
+#include <stddef.h>
+
+#define SECTOR_SIZE 512u
+#define DATA_SECTORS ((FS_SNAPSHOT_SIZE + SECTOR_SIZE - 1u) / SECTOR_SIZE)
+#define SLOT_SECTORS (1u + DATA_SECTORS)
+#define SLOT_START(i) (1u + (i) * SLOT_SECTORS)
+#define REQUIRED_SECTORS (1u + 2u * SLOT_SECTORS)
+static const uint8_t disk_magic[8] = {'B','O','R','E','A','L','D','1'};
+static const uint8_t slot_magic[8] = {'B','O','R','S','N','A','P','1'};
+static uint8_t sector[SECTOR_SIZE];
+static uint8_t snapshot[DATA_SECTORS * SECTOR_SIZE];
+
+static void zero(uint8_t *p, size_t n) { while (n--) *p++ = 0; }
+static int match(const uint8_t *a, const uint8_t *b, size_t n)
+{
+    while (n--) if (*a++ != *b++) return 0;
+    return 1;
+}
+static void put32(uint8_t *p, uint32_t value)
+{
+    for (unsigned int i = 0; i < 4; ++i) p[i] = (uint8_t)(value >> (8u * i));
+}
+static uint32_t get32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static uint32_t checksum(const uint8_t *data, size_t len)
+{
+    uint32_t hash = 2166136261u;
+    while (len--) { hash ^= *data++; hash *= 16777619u; }
+    return hash;
+}
+static enum disk_result probe(void)
+{
+    if (ata_probe() || ata_sectors() < REQUIRED_SECTORS) return DISK_NO_DEVICE;
+    return DISK_OK;
+}
+static enum disk_result signature(void)
+{
+    if (ata_read(0, sector)) return DISK_IO_ERROR;
+    return match(sector, disk_magic, sizeof(disk_magic)) && get32(sector + 8) == 1
+        ? DISK_OK : DISK_UNFORMATTED;
+}
+enum disk_result disk_status(void)
+{
+    enum disk_result result = probe();
+    return result == DISK_OK ? signature() : result;
+}
+
+enum disk_result disk_format(void)
+{
+    enum disk_result result = probe();
+    if (result != DISK_OK) return result;
+    /* Invalidate the disk signature first, then both snapshots. The new
+       signature is published last, after all preceding writes are flushed. */
+    zero(sector, sizeof(sector));
+    if (ata_write(0, sector) || ata_flush() || ata_write(SLOT_START(0), sector) ||
+        ata_write(SLOT_START(1), sector) || ata_flush()) return DISK_IO_ERROR;
+    for (unsigned int i = 0; i < sizeof(disk_magic); ++i) sector[i] = disk_magic[i];
+    put32(sector + 8, 1);
+    if (ata_write(0, sector) || ata_flush()) return DISK_IO_ERROR;
+    return DISK_OK;
+}
+
+/* -1 = I/O error, 0 = invalid/incomplete slot, 1 = validated snapshot. */
+static int read_slot(unsigned int slot, uint32_t *generation)
+{
+    if (ata_read(SLOT_START(slot), sector)) return -1;
+    if (!match(sector, slot_magic, sizeof(slot_magic)) || get32(sector + 12) != FS_SNAPSHOT_SIZE) return 0;
+    uint32_t seq = get32(sector + 8), expected = get32(sector + 16);
+    for (uint32_t i = 0; i < DATA_SECTORS; ++i)
+        if (ata_read(SLOT_START(slot) + 1u + i, snapshot + i * SECTOR_SIZE)) return -1;
+    if (checksum(snapshot, FS_SNAPSHOT_SIZE) != expected || !fs_snapshot_valid(snapshot)) return 0;
+    *generation = seq;
+    return 1;
+}
+/* Sequence arithmetic is valid while the two generations differ by < 2^31. */
+static int newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
+
+enum disk_result disk_save(void)
+{
+    enum disk_result result = disk_status();
+    if (result != DISK_OK) return result;
+    uint32_t a = 0, b = 0;
+    int va = read_slot(0, &a), vb = read_slot(1, &b);
+    if (va < 0 || vb < 0) return DISK_IO_ERROR;
+    int active = va && vb ? (newer(b, a) ? 1 : 0) : (va ? 0 : (vb ? 1 : -1));
+    unsigned int target = active == 0 ? 1u : 0u;
+    uint32_t generation = active < 0 ? 1u : (active ? b : a) + 1u;
+    /* Never overwrite the only validated slot. An invalid header, a flush,
+       the payload, another flush, and finally the new header form a commit. */
+    zero(sector, sizeof(sector));
+    if (ata_write(SLOT_START(target), sector) || ata_flush()) return DISK_IO_ERROR;
+    zero(snapshot, sizeof(snapshot));
+    fs_export(snapshot);
+    for (uint32_t i = 0; i < DATA_SECTORS; ++i)
+        if (ata_write(SLOT_START(target) + 1u + i, snapshot + i * SECTOR_SIZE)) return DISK_IO_ERROR;
+    if (ata_flush()) return DISK_IO_ERROR;
+    zero(sector, sizeof(sector));
+    for (unsigned int i = 0; i < sizeof(slot_magic); ++i) sector[i] = slot_magic[i];
+    put32(sector + 8, generation); put32(sector + 12, FS_SNAPSHOT_SIZE);
+    put32(sector + 16, checksum(snapshot, FS_SNAPSHOT_SIZE));
+    if (ata_write(SLOT_START(target), sector) || ata_flush()) return DISK_IO_ERROR;
+    return DISK_OK;
+}
+
+enum disk_result disk_load(void)
+{
+    enum disk_result result = disk_status();
+    if (result != DISK_OK) return result;
+    uint32_t a = 0, b = 0;
+    int va = read_slot(0, &a), vb = read_slot(1, &b);
+    int preferred = va == 1 && vb == 1 ? (newer(b, a) ? 1 : 0) : (va == 1 ? 0 : (vb == 1 ? 1 : -1));
+    if (preferred < 0) return va < 0 || vb < 0 ? DISK_IO_ERROR : DISK_NO_SNAPSHOT;
+    uint32_t ignored;
+    if (read_slot((unsigned int)preferred, &ignored) == 1 && !fs_import(snapshot)) return DISK_OK;
+    int other = preferred ^ 1;
+    if ((other == 0 ? va : vb) == 1 && read_slot((unsigned int)other, &ignored) == 1 && !fs_import(snapshot)) return DISK_OK;
+    return DISK_IO_ERROR;
+}

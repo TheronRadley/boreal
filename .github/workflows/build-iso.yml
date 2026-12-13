@@ -27,6 +27,7 @@ jobs:
         run: |
           make test
           python3 tests/qemu_smoke.py
+          python3 tests/qemu_smoke.py --disk
 
       - name: Upload ISO
         uses: actions/upload-artifact@v4
