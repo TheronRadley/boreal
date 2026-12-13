@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         "-cdrom", "boreal.iso", "-display", "none", "-no-reboot", "-no-shutdown",
         "-monitor", f"unix:{sock_path},server=on,wait=off",
     ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    stage = "starting QEMU"
     try:
         wait_for(lambda: os.path.exists(sock_path))
         monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -69,9 +70,12 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
                 key(names.get(char, char))
             key("ret")
 
+        stage = "initial boot"
         wait_for(lambda: contains("boreal> "))
+        stage = "memory self-test"
         type_line("selftest")
         wait_for(lambda: contains("Memory self-test passed."))
+        stage = "filesystem"
         type_line("mkdir docs")
         type_line("cd docs")
         type_line("pwd")
@@ -79,6 +83,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         type_line("write note hello")
         type_line("cat note")
         wait_for(lambda: contains("hello"))
+        stage = "editor"
         type_line("edit note")
         wait_for(lambda: contains("Enter replacement text"))
         type_line("updated")
@@ -86,19 +91,29 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("Saved in memory"))
         type_line("cat note")
         wait_for(lambda: contains("updated"))
+        stage = "history and completion"
         type_line("clear")
         key("u"); key("p"); key("t"); key("tab"); key("ret")
         wait_for(lambda: contains("boreal> uptime"))
         wait_for(lambda: contains(" seconds"))
         key("up"); key("ret")
         wait_for(lambda: screen().count("boreal> uptime") >= 2)
+        stage = "memory command"
         type_line("mem")
         wait_for(lambda: contains("Free / managed physical memory"))
+        stage = "reset and volatility"
         command("system_reset")
         wait_for(lambda: contains("RAM filesystem: changes are lost on reboot."))
         type_line("cat /docs/note")
         wait_for(lambda: contains("File not found."))
         print("QEMU GRUB boot, memory, shell, editor, history and volatile filesystem: PASS")
+    except Exception as exc:
+        try:
+            detail = screen().replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+        except Exception:
+            detail = "screen unavailable"
+        print(f"::error title=QEMU {stage}::{exc}%0A{detail}", flush=True)
+        raise
     finally:
         process.terminate()
         try:
