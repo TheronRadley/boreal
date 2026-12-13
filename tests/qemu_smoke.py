@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
     screen_path = os.path.join(tmp, "vga.bin")
     process = subprocess.Popen([
         "qemu-system-i386", "-machine", "pc", "-m", "64M", "-boot", "d",
-        "-cdrom", "boreal.iso", "-display", "none", "-no-reboot", "-no-shutdown",
+        "-cdrom", "boreal.iso", "-display", "none",
         "-monitor", f"unix:{sock_path},server=on,wait=off",
     ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     stage = "starting QEMU"
