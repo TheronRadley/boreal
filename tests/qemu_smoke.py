@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Boot the GRUB ISO and exercise the real VGA/PS2/IRQ path in QEMU."""
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -86,6 +87,34 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         stage = "memory self-test"
         type_line("selftest")
         wait_for(lambda: contains("Memory self-test passed."))
+        stage = "user mode and system calls"
+        type_line("clear")
+        type_line("mem")
+        baseline = re.search(r"Free / managed physical memory: (\d+)", wait_for(lambda: contains("Free / managed physical memory"))).group(1)
+        type_line("run hello")
+        wait_for(lambda: contains_line("Hello from ring 3!"))
+        wait_for(lambda: contains("User program exited with status 0."))
+        type_line("run badptr")
+        wait_for(lambda: contains_line("Invalid pointer rejected."))
+        type_line("run segments")
+        wait_for(lambda: contains_line("Null segment handled."))
+        type_line("run fault")
+        wait_for(lambda: contains("User fault 0x0000000E"))
+        type_line("run io")
+        wait_for(lambda: contains("User fault 0x0000000D"))
+        type_line("run spin")
+        wait_for(lambda: contains("User program timed out."))
+        type_line("write prog 31c031dbcd80")
+        type_line("clear")
+        type_line("runhex prog")
+        wait_for(lambda: contains("User program exited with status 0."))
+        type_line("write bad b")
+        type_line("runhex bad")
+        wait_for(lambda: contains("Executable must contain complete hex bytes."))
+        type_line("clear")
+        type_line("mem")
+        after = re.search(r"Free / managed physical memory: (\d+)", wait_for(lambda: contains("Free / managed physical memory"))).group(1)
+        assert after == baseline, f"user programs leaked frames: {baseline} -> {after}"
         stage = "disk detection"
         original_disk = Path(disk_path).read_bytes() if use_disk else None
         type_line("disk status")

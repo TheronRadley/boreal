@@ -9,11 +9,16 @@ section .multiboot align=4
     dd FLAGS
     dd CHECKSUM
 
-section .rodata align=8
+section .data align=8
 gdt:
     dq 0x0000000000000000
     dq 0x00CF9A000000FFFF       ; flat 32-bit code
-    dq 0x00CF92000000FFFF       ; flat 32-bit data
+    dq 0x00CF92000000FFFF       ; flat 32-bit kernel data
+    dq 0x00CFFA000000FFFF       ; flat ring 3 code
+    dq 0x00CFF2000000FFFF       ; flat ring 3 data
+global gdt_tss
+gdt_tss:
+    dq 0                        ; populated before loading TR
 gdt_end:
 gdt_descriptor:
     dw gdt_end - gdt - 1

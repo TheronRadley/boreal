@@ -3,21 +3,35 @@ section .text
 extern irq_dispatch
 extern exception_dispatch
 
-; Save the interrupted context and align the stack for C, regardless of the
-; stack alignment at the point where the interrupt occurred.
-%macro CALL_C 2
+extern syscall_dispatch
+extern user_return_from_interrupt
+
+; Preserve user segments too: a ring-3 program may legally load null selectors.
+; Set kernel segments before C accesses any data, then restore on iret.
+%macro ENTER_C 0
     pusha
+    push ds
+    push es
+    push fs
+    push gs
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
     cld
     mov ebx, esp
     and esp, 0xfffffff0
     sub esp, 12
-%if %2 = 1
-    push ebx                  ; exception frame
-%else
-    push dword [ebx + 32]    ; IRQ number
-%endif
-    call %1
+    lea eax, [ebx + 16]       ; saved pusha frame
+    push eax
+%endmacro
+%macro LEAVE_C 0
     mov esp, ebx
+    pop gs
+    pop fs
+    pop es
+    pop ds
     popa
 %endmacro
 
@@ -25,7 +39,11 @@ extern exception_dispatch
 global irq%1
 irq%1:
     push dword %1
-    CALL_C irq_dispatch, 0
+    ENTER_C
+    call irq_dispatch
+    test eax, eax
+    jnz user_return_from_interrupt
+    LEAVE_C
     add esp, 4
     iretd
 %endmacro
@@ -45,7 +63,11 @@ isr%1:
     push dword 0
 %endif
     push dword %1
-    CALL_C exception_dispatch, 1
+    ENTER_C
+    call exception_dispatch
+    test eax, eax
+    jnz user_return_from_interrupt
+    LEAVE_C
     add esp, 8
     iretd
 %endmacro
@@ -64,8 +86,22 @@ global isr_default
 isr_default:
     push dword 0
     push dword 255
-    CALL_C exception_dispatch, 1
+    ENTER_C
+    call exception_dispatch
+    test eax, eax
+    jnz user_return_from_interrupt
+    LEAVE_C
     add esp, 8
+    iretd
+
+
+global syscall_entry
+syscall_entry:
+    ENTER_C
+    call syscall_dispatch
+    test eax, eax
+    jnz user_return_from_interrupt
+    LEAVE_C
     iretd
 
 section .note.GNU-stack noalloc noexec nowrite progbits

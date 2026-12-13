@@ -10,8 +10,8 @@ NASM := nasm
 HOSTCC ?= cc
 CFLAGS := -std=c99 -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -fno-pie -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -Wall -Wextra -Werror -O2
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib
-C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c console.c timer.c memory.c fs.c log.c paging.c ata.c disk.c
-OBJECTS := boot.o irq.o $(C_SOURCES:.c=.o)
+C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c console.c timer.c memory.c fs.c log.c paging.c ata.c disk.c tss.c user.c
+OBJECTS := boot.o irq.o userentry.o userprog.o $(C_SOURCES:.c=.o)
 
 .PHONY: all clean iso run test
 all: boreal.bin

@@ -5,6 +5,7 @@
 #define PAGE_SIZE 4096u
 #define PRESENT 1u
 #define WRITABLE 2u
+#define USER 4u
 #define IDENTITY_TABLES 32u /* 128 MiB */
 #define DYNAMIC_START 0x40000000u
 
@@ -26,7 +27,7 @@ void paging_init(void)
     __asm__ volatile ("mov %0, %%cr0" : : "r" (cr0) : "memory");
 }
 
-int paging_map(uint32_t virt, uint32_t phys)
+static int map(uint32_t virt, uint32_t phys, int user, int writable)
 {
     if (virt < DYNAMIC_START || (virt & 4095u) || (phys & 4095u)) return -1;
     uint32_t pde = virt >> 22, pte = (virt >> 12) & 1023u;
@@ -36,12 +37,23 @@ int paging_map(uint32_t virt, uint32_t phys)
         if (!frame) return -1;
         table = (uint32_t *)frame;
         for (uint32_t i = 0; i < 1024; ++i) table[i] = 0;
-        directory[pde] = frame | PRESENT | WRITABLE;
-    } else table = (uint32_t *)(directory[pde] & ~4095u);
+        directory[pde] = frame | PRESENT | WRITABLE | (user ? USER : 0);
+    } else {
+        if (!!(directory[pde] & USER) != !!user) return -1;
+        table = (uint32_t *)(directory[pde] & ~4095u);
+    }
     if (table[pte] & PRESENT) return -1;
-    table[pte] = phys | PRESENT | WRITABLE;
+    table[pte] = phys | PRESENT | (writable ? WRITABLE : 0) | (user ? USER : 0);
     __asm__ volatile ("invlpg (%0)" : : "r" (virt) : "memory");
     return 0;
+}
+
+int paging_map(uint32_t virt, uint32_t phys) { return map(virt, phys, 0, 1); }
+int paging_map_user(uint32_t virt, uint32_t phys, int writable)
+{
+    /* Reserve one PDE exclusively for the active user program. */
+    if (virt < 0x80000000u || virt >= 0x80400000u) return -1;
+    return map(virt, phys, 1, writable);
 }
 
 int paging_unmap(uint32_t virt)
