@@ -10,6 +10,7 @@
 #include "paging.h"
 #include "disk.h"
 #include "user.h"
+#include "dashboard.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -18,7 +19,7 @@
 static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
-    "help", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
+    "help", "dashboard", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
     "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
 };
 
@@ -119,8 +120,20 @@ static void print_path(void)
     while (node && count < FS_MAX_NODES) { parts[count++] = node; node = fs_parent(node); }
     vga_putc('/');
     while (count) { vga_puts(fs_name(parts[--count])); if (count) vga_putc('/'); }
-    vga_putc('\n');
 }
+
+static void prompt(void)
+{
+    uint8_t original = vga_get_color();
+    uint8_t bg = (uint8_t)(original >> 4);
+    if (!bg) vga_set_text_color(VGA_LIGHT_GREEN, bg);
+    vga_puts("boreal@tty1:");
+    if (!bg) vga_set_text_color(VGA_LIGHT_CYAN, bg);
+    print_path();
+    vga_set_text_color((uint8_t)(original & 15u), bg);
+    vga_puts("$ ");
+}
+
 static void list_entry(const char *name, int dir)
 {
     vga_puts(name); if (dir) vga_putc('/'); vga_putc('\n');
@@ -229,11 +242,19 @@ static void execute(char *line)
     if (*args) { *args++ = '\0'; while (*args == ' ') ++args; }
     if (!*cmd) return;
     if (equal(cmd, "help")) {
-        vga_puts("help clear echo about version color banner reboot halt\n"
+        vga_puts("help dashboard clear echo about version color banner reboot halt\n"
                  "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
+    } else if (equal(cmd, "dashboard")) {
+        const char *chosen = dashboard_run();
+        if (chosen) {
+            char selected[32];
+            copy(selected, chosen);
+            prompt(); vga_puts(chosen); vga_putc('\n');
+            execute(selected);
+        }
     } else if (equal(cmd, "clear")) vga_clear();
     else if (equal(cmd, "echo")) { vga_puts(args); vga_putc('\n'); }
     else if (equal(cmd, "about")) vga_puts("Boreal: a 32-bit x86 hobby operating system.\n");
@@ -266,7 +287,7 @@ static void execute(char *line)
     else if (equal(cmd, "disk")) disk_command(args);
     else if (equal(cmd, "dmesg")) log_print();
     else if (equal(cmd, "selftest")) selftest();
-    else if (equal(cmd, "pwd")) print_path();
+    else if (equal(cmd, "pwd")) { print_path(); vga_putc('\n'); }
     else if (equal(cmd, "ls")) {
         int node = *args ? fs_resolve(args) : fs_cwd();
         if (!fs_is_dir(node)) vga_puts("Directory not found.\n"); else fs_list(node, list_entry);
@@ -295,9 +316,18 @@ static void execute(char *line)
 void shell_run(void)
 {
     char line[LINE_SIZE];
-    banner();
-    vga_puts("RAM files are lost unless saved with disk save. Type help.\n");
+    uint8_t original = vga_get_color();
+    vga_putc('\n');
+    vga_set_text_color(VGA_LIGHT_CYAN, VGA_BLACK);
+    vga_puts("  BOREAL OS ");
+    vga_set_text_color(VGA_WHITE, VGA_BLACK);
+    vga_puts("v1.0  /  tty1\n");
+    vga_set_text_color(VGA_DARK_GREY, VGA_BLACK);
+    vga_puts("  32-bit x86  |  protected mode  |  VGA terminal\n\n");
+    vga_set_text_color((uint8_t)(original & 15u), (uint8_t)(original >> 4));
+    vga_puts("  Type help for commands, or dashboard for the system panel.\n");
+    vga_puts("  RAM files are lost unless saved with disk save.\n\n");
     for (;;) {
-        vga_puts("boreal> "); read_line(line, 1); remember(line); execute(line);
+        prompt(); read_line(line, 1); remember(line); execute(line);
     }
 }

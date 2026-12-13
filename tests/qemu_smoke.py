@@ -58,9 +58,12 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             monitor.sendall((text + "\n").encode())
             return response()
 
-        def screen():
+        def screen_data():
             command(f'pmemsave 0xb8000 4000 "{screen_path}"')
-            data = Path(screen_path).read_bytes()
+            return Path(screen_path).read_bytes()
+
+        def screen():
+            data = screen_data()
             return "\n".join(data[row * 160:row * 160 + 160:2].decode("ascii", "replace")
                              for row in range(25))
 
@@ -83,7 +86,32 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("ret")
 
         stage = "initial boot"
-        wait_for(lambda: contains("boreal> "))
+        wait_for(lambda: contains("boreal@tty1:/$ "))
+        stage = "terminal dashboard"
+        type_line("echo keepmarker")
+        wait_for(lambda: contains_line("keepmarker"))
+        type_line("dashboard")
+        wait_for(lambda: contains("SYSTEM DASHBOARD"))
+        wait_for(lambda: contains("SYSTEM & SETTINGS"))
+        # CP437 border and highlighted selection should be present in VGA memory.
+        cells = screen_data()
+        assert cells[(2 * 80) * 2] == 0xC9, "dashboard border missing"
+        assert cells[(5 * 80 + 2) * 2 + 1] == 0x1F, "selection color missing"
+        key("down"); key("ret")
+        wait_for(lambda: contains("Boreal: a 32-bit x86 hobby operating system."))
+        wait_for(lambda: contains_line("keepmarker"))
+        type_line("dashboard")
+        wait_for(lambda: contains("SYSTEM DASHBOARD"))
+        key("right"); key("ret")
+        wait_for(lambda: contains("Glacier"))
+        key("left"); key("right"); key("esc")
+        wait_for(lambda: contains_line("keepmarker"))
+        type_line("echo glacier")
+        wait_for(lambda: contains_line("glacier"))
+        data = screen_data()
+        matching_rows = [r for r in range(25) if data[r*160:r*160+160:2].decode("ascii", "replace").rstrip() == "glacier"]
+        assert matching_rows and data[matching_rows[0] * 160 + 1] == 0x0B, "theme not applied"
+        type_line("color 7 0")
         stage = "memory self-test"
         type_line("selftest")
         wait_for(lambda: contains("Memory self-test passed."))
@@ -195,10 +223,10 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         stage = "history and completion"
         type_line("clear")
         key("u"); key("p"); key("t"); key("tab"); key("ret")
-        wait_for(lambda: contains("boreal> uptime"))
+        wait_for(lambda: contains("boreal@tty1:/docs$ uptime"))
         wait_for(lambda: contains(" seconds"))
         key("up"); key("ret")
-        wait_for(lambda: screen().count("boreal> uptime") >= 2)
+        wait_for(lambda: screen().count("boreal@tty1:/docs$ uptime") >= 2)
         stage = "memory command"
         type_line("mem")
         wait_for(lambda: contains("Free / managed physical memory"))

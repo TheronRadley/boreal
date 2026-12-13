@@ -5,6 +5,7 @@
 
 /* Set 1 scancodes, indexed by make code. */
 static const char normal[128] = {
+    [0x01]=KEY_ESCAPE,
     [0x02]='1', [0x03]='2', [0x04]='3', [0x05]='4', [0x06]='5',
     [0x07]='6', [0x08]='7', [0x09]='8', [0x0A]='9', [0x0B]='0',
     [0x0C]='-', [0x0D]='=', [0x0E]='\b', [0x0F]='\t',
@@ -44,6 +45,8 @@ static void keyboard_irq(void)
         extended = 0;
         if (code == 0x48) enqueue(KEY_UP);
         else if (code == 0x50) enqueue(KEY_DOWN);
+        else if (code == 0x4B) enqueue(KEY_LEFT);
+        else if (code == 0x4D) enqueue(KEY_RIGHT);
         return;
     }
     if (code == 0x2A) { left_shift = 1; return; }

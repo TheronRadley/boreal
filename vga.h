@@ -3,6 +3,14 @@
 
 #include <stdint.h>
 
+#define VGA_WIDTH 80u
+#define VGA_HEIGHT 25u
+
+struct vga_snapshot {
+    uint16_t cells[VGA_WIDTH * VGA_HEIGHT];
+    uint8_t row, column, color;
+};
+
 enum vga_color {
     VGA_BLACK, VGA_BLUE, VGA_GREEN, VGA_CYAN, VGA_RED, VGA_MAGENTA,
     VGA_BROWN, VGA_LIGHT_GREY, VGA_DARK_GREY, VGA_LIGHT_BLUE,
@@ -11,6 +19,13 @@ enum vga_color {
 };
 
 void vga_set_color(uint8_t fg, uint8_t bg);
+/* Set only the attribute used by subsequent output; do not recolor the screen. */
+void vga_set_text_color(uint8_t fg, uint8_t bg);
+uint8_t vga_get_color(void);
+void vga_draw_cell(unsigned int x, unsigned int y, char c, uint8_t fg, uint8_t bg);
+void vga_capture(struct vga_snapshot *snapshot);
+void vga_restore(const struct vga_snapshot *snapshot);
+void vga_cursor_visible(int visible);
 void vga_clear(void);
 void vga_putc(char c);
 void vga_puts(const char *s);
