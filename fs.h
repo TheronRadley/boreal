@@ -1,11 +1,14 @@
 #ifndef BOREAL_FS_H
 #define BOREAL_FS_H
 #include <stddef.h>
+#include <stdint.h>
 #define FS_MAX_NODES 32
 #define FS_NAME_MAX 31
 #define FS_FILE_MAX 1023
+#define FS_SNAPSHOT_RECORD (4u + FS_NAME_MAX + 1u + FS_FILE_MAX + 1u)
+#define FS_SNAPSHOT_SIZE (FS_MAX_NODES * FS_SNAPSHOT_RECORD)
 
-/* A bounded in-memory filesystem; all data is lost on reboot. */
+/* A bounded in-memory filesystem. Persistence is explicit via disk save/load. */
 void fs_init(void);
 int fs_resolve(const char *path);
 int fs_mkdir(const char *path);
@@ -19,4 +22,7 @@ const char *fs_name(int node);
 int fs_parent(int node);
 int fs_cwd(void);
 void fs_list(int node, void (*callback)(const char *, int));
+void fs_export(uint8_t *out);
+int fs_snapshot_valid(const uint8_t *data);
+int fs_import(const uint8_t *data);
 #endif

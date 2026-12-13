@@ -2,6 +2,7 @@
 #include "io.h"
 #include "vga.h"
 #include "console.h"
+#include "user.h"
 #include <stddef.h>
 
 struct idt_entry {
@@ -35,6 +36,7 @@ DECL_ISR(20); DECL_ISR(21); DECL_ISR(22); DECL_ISR(23);
 DECL_ISR(24); DECL_ISR(25); DECL_ISR(26); DECL_ISR(27);
 DECL_ISR(28); DECL_ISR(29); DECL_ISR(30); DECL_ISR(31);
 extern void isr_default(void);
+extern void syscall_entry(void);
 
 static void set_gate(unsigned int vector, void (*entry)(void))
 {
@@ -77,6 +79,8 @@ void idt_init(void)
     for (unsigned int i = 0; i < 256; ++i) set_gate(i, isr_default);
     for (unsigned int i = 0; i < 32; ++i) set_gate(i, exceptions[i]);
     for (unsigned int i = 0; i < 16; ++i) set_gate(i + 0x20, irqs[i]);
+    set_gate(0x80, syscall_entry);
+    idt[0x80].flags = 0xEE; /* DPL 3 interrupt gate */
     pic_remap();
     struct idt_pointer pointer = { (uint16_t)(sizeof(idt) - 1), (uint32_t)idt };
     __asm__ volatile ("lidt %0" : : "m" (pointer));
@@ -93,9 +97,10 @@ void irq_register_handler(uint8_t irq, irq_handler_t handler)
     if (irq >= 8 && handler) outb(0x21, (uint8_t)(inb(0x21) & ~(1u << 2)));
 }
 
-void irq_dispatch(uint32_t irq)
+int irq_dispatch(const struct irq_frame *frame)
 {
-    if (irq >= 16) return;
+    uint32_t irq = frame->irq;
+    if (irq >= 16) return 0;
     /* A spurious IRQ7 needs no EOI; a spurious IRQ15 only acknowledges the
        master's cascade line. Read the PIC in-service register to distinguish. */
     if (irq == 7 || irq == 15) {
@@ -103,17 +108,22 @@ void irq_dispatch(uint32_t irq)
         outb(port, 0x0B);
         if (!(inb(port) & 0x80)) {
             if (irq == 15) outb(0x20, 0x20);
-            return;
+            return 0;
         }
     }
     if (handlers[irq]) handlers[irq]();
     if (irq >= 8) outb(0xA0, 0x20);
     outb(0x20, 0x20);
+    return irq == 0 && (frame->cs & 3u) == 3u && user_timeout_check();
 }
 
-void exception_dispatch(const struct exception_frame *frame)
+int exception_dispatch(const struct exception_frame *frame)
 {
     __asm__ volatile ("cli");
+    if ((frame->cs & 3u) == 3u && user_active()) {
+        user_fault(frame->vector, frame->error, frame->eip);
+        return 1;
+    }
     vga_puts("\nCPU exception "); console_hex(frame->vector);
     vga_puts(" error "); console_hex(frame->error);
     vga_puts("\nEIP "); console_hex(frame->eip);

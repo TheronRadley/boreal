@@ -4,3 +4,5 @@ boreal.bin
 boreal.iso
 /iso/
 /tests/fs_test
+
+/tests/disk_test

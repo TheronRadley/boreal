@@ -7,6 +7,9 @@
 #include "timer.h"
 #include "fs.h"
 #include "log.h"
+#include "paging.h"
+#include "disk.h"
+#include "user.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,7 +19,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
+    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
 };
 
 static int equal(const char *a, const char *b)
@@ -142,14 +145,24 @@ static void edit_file(const char *path)
     }
     if ((node < 0 && fs_touch(path) < 0) || fs_write(path, text) < 0)
         vga_puts("Could not save file.\n");
-    else vga_puts("Saved in memory (lost on reboot).\n");
+    else vga_puts("Saved in memory (use disk save for persistence).\n");
 }
 static void selftest(void)
 {
     uint32_t before = memory_free_frames();
     uint32_t frame = frame_alloc();
     int ok = frame && !(frame & 4095u) && memory_free_frames() + 1 == before;
-    if (frame) frame_free(frame);
+    if (frame) {
+        const uint32_t address = 0x40000000u;
+        if (paging_map(address, frame) != 0) ok = 0;
+        else {
+            *(volatile uint32_t *)address = 0xB0EA1u;
+            if (*(volatile uint32_t *)frame != 0xB0EA1u) ok = 0;
+            if (paging_map(address, frame) == 0) ok = 0;
+            if (paging_unmap(address) != 0 || paging_unmap(address) == 0) ok = 0;
+        }
+        frame_free(frame);
+    }
     if (memory_free_frames() != before) ok = 0;
     void *a = kmalloc(13), *b = kmalloc(1000);
     if (!a || !b || ((size_t)a & 7u) || ((size_t)b & 7u)) ok = 0;
@@ -158,6 +171,28 @@ static void selftest(void)
     if (!large) ok = 0;
     kfree(large);
     vga_puts(ok ? "Memory self-test passed.\n" : "Memory self-test failed.\n");
+}
+static void disk_command(const char *args)
+{
+    enum disk_result result;
+    if (equal(args, "status")) result = disk_status();
+    else if (equal(args, "format erase")) result = disk_format();
+    else if (equal(args, "save")) result = disk_save();
+    else if (equal(args, "load")) result = disk_load();
+    else {
+        vga_puts("disk status | disk save | disk load | disk format erase\n"
+                 "WARNING: format destroys data on the primary IDE master.\n"
+                 "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");
+        return;
+    }
+    if (result == DISK_NO_DEVICE) vga_puts("No supported primary IDE disk (or disk too small).\n");
+    else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
+    else if (result == DISK_NO_SNAPSHOT) vga_puts("No valid saved snapshot found.\n");
+    else if (result == DISK_IO_ERROR) vga_puts("Disk I/O error; previous save may still be available.\n");
+    else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
+    else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
+    else if (equal(args, "save")) vga_puts("RAM filesystem saved to disk.\n");
+    else vga_puts("Disk snapshot loaded; RAM filesystem replaced.\n");
 }
 static void execute(char *line)
 {
@@ -169,9 +204,10 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest ls pwd cd mkdir touch write cat rm edit\n"
+                 "uptime mem dmesg selftest disk run runhex ls pwd cd mkdir touch write cat rm edit\n"
                  "Up/Down: history. Tab: complete a command.\n"
-                 "Files are in RAM and lost on reboot.\n");
+                 "RAM files are lost unless saved: disk status/save/load.\n"
+                 "disk format erase DESTROYS the primary IDE master disk.\n");
     } else if (equal(cmd, "clear")) vga_clear();
     else if (equal(cmd, "echo")) { vga_puts(args); vga_putc('\n'); }
     else if (equal(cmd, "about")) vga_puts("Boreal: a 32-bit x86 hobby operating system.\n");
@@ -196,7 +232,10 @@ static void execute(char *line)
         vga_puts("Free / managed physical memory: "); console_u32(memory_free_frames() * 4);
         vga_puts(" / "); console_u32(memory_total_frames() * 4);
         vga_puts(" KiB (first 128 MiB, excluding kernel and reserved regions)\n");
-    } else if (equal(cmd, "dmesg")) log_print();
+    } else if (equal(cmd, "run")) user_run_builtin(args);
+    else if (equal(cmd, "runhex")) user_run_hex(args);
+    else if (equal(cmd, "disk")) disk_command(args);
+    else if (equal(cmd, "dmesg")) log_print();
     else if (equal(cmd, "selftest")) selftest();
     else if (equal(cmd, "pwd")) print_path();
     else if (equal(cmd, "ls")) {
@@ -228,7 +267,7 @@ void shell_run(void)
 {
     char line[LINE_SIZE];
     banner();
-    vga_puts("RAM filesystem: changes are lost on reboot. Type help.\n");
+    vga_puts("RAM files are lost unless saved with disk save. Type help.\n");
     for (;;) {
         vga_puts("boreal> "); read_line(line, 1); remember(line); execute(line);
     }

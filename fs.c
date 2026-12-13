@@ -125,3 +125,70 @@ void fs_list(int node, void (*callback)(const char *, int))
     for (int i = 1; i < FS_MAX_NODES; ++i)
         if (nodes[i].used && nodes[i].parent == node) callback(nodes[i].name, nodes[i].dir);
 }
+
+/* Stable, little-endian disk representation. Never serialize C struct layout. */
+void fs_export(uint8_t *out)
+{
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        uint8_t *r = out + i * FS_SNAPSHOT_RECORD;
+        for (unsigned int j = 0; j < FS_SNAPSHOT_RECORD; ++j) r[j] = 0;
+        if (!nodes[i].used) continue;
+        r[0] = 1; r[1] = (uint8_t)nodes[i].dir;
+        r[2] = (uint8_t)nodes[i].parent; r[3] = (uint8_t)(nodes[i].parent >> 8);
+        for (unsigned int j = 0; j < FS_NAME_MAX && nodes[i].name[j]; ++j) r[4 + j] = (uint8_t)nodes[i].name[j];
+        for (unsigned int j = 0; j < FS_FILE_MAX && nodes[i].data[j]; ++j) r[4 + FS_NAME_MAX + 1 + j] = (uint8_t)nodes[i].data[j];
+    }
+}
+static unsigned int snapshot_parent(const uint8_t *record)
+{
+    return (unsigned int)record[2] | ((unsigned int)record[3] << 8);
+}
+static int terminated(const uint8_t *s, unsigned int size)
+{
+    for (unsigned int i = 0; i < size; ++i) if (!s[i]) return 1;
+    return 0;
+}
+int fs_snapshot_valid(const uint8_t *data)
+{
+    const uint8_t *root = data;
+    if (root[0] != 1 || root[1] != 1 || snapshot_parent(root) || root[4]) return 0;
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        const uint8_t *r = data + i * FS_SNAPSHOT_RECORD;
+        if (r[0] > 1 || r[1] > 1) return 0;
+        if (!r[0]) continue;
+        const uint8_t *name = r + 4;
+        const uint8_t *text = name + FS_NAME_MAX + 1;
+        if (!terminated(name, FS_NAME_MAX + 1) || !terminated(text, FS_FILE_MAX + 1)) return 0;
+        if (!i) continue;
+        if (!name[0] || equal((const char *)name, ".") || equal((const char *)name, "..")) return 0;
+        for (const uint8_t *p = name; *p; ++p) if (*p == '/') return 0;
+        unsigned int parent = snapshot_parent(r);
+        if (parent >= FS_MAX_NODES || !data[parent * FS_SNAPSHOT_RECORD] ||
+            data[parent * FS_SNAPSHOT_RECORD + 1] != 1) return 0;
+        for (unsigned int j = 1; j < i; ++j) {
+            const uint8_t *other = data + j * FS_SNAPSHOT_RECORD;
+            if (other[0] && snapshot_parent(other) == parent &&
+                equal((const char *)other + 4, (const char *)name)) return 0;
+        }
+        unsigned int ancestor = parent, steps = 0;
+        while (ancestor) {
+            if (ancestor >= FS_MAX_NODES || ++steps >= FS_MAX_NODES) return 0;
+            const uint8_t *a = data + ancestor * FS_SNAPSHOT_RECORD;
+            if (a[0] != 1 || a[1] != 1) return 0;
+            ancestor = snapshot_parent(a);
+        }
+    }
+    return 1;
+}
+int fs_import(const uint8_t *data)
+{
+    if (!fs_snapshot_valid(data)) return -1;
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        const uint8_t *r = data + i * FS_SNAPSHOT_RECORD;
+        nodes[i].used = r[0]; nodes[i].dir = r[1]; nodes[i].parent = (int)snapshot_parent(r);
+        for (unsigned int j = 0; j <= FS_NAME_MAX; ++j) nodes[i].name[j] = (char)r[4 + j];
+        for (unsigned int j = 0; j <= FS_FILE_MAX; ++j) nodes[i].data[j] = (char)r[4 + FS_NAME_MAX + 1 + j];
+    }
+    cwd = 0;
+    return 0;
+}

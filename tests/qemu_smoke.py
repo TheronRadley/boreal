@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Boot the GRUB ISO and exercise the real VGA/PS2/IRQ path in QEMU."""
 import os
+import re
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -21,11 +23,17 @@ def wait_for(predicate, timeout=20):
 with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
     sock_path = os.path.join(tmp, "monitor.sock")
     screen_path = os.path.join(tmp, "vga.bin")
+    use_disk = "--disk" in sys.argv[1:]
+    disk_path = os.path.join(tmp, "disk.img")
+    if use_disk:
+        with open(disk_path, "wb") as disk:
+            disk.write(b"foreign data")
+            disk.truncate(2 * 1024 * 1024)
     process = subprocess.Popen([
         "qemu-system-i386", "-machine", "pc", "-m", "64M", "-boot", "d",
         "-cdrom", "boreal.iso", "-display", "none",
         "-monitor", f"unix:{sock_path},server=on,wait=off",
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    ] + (["-drive", f"file={disk_path},format=raw,if=ide,index=0"] if use_disk else []), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     stage = "starting QEMU"
     try:
         wait_for(lambda: os.path.exists(sock_path))
@@ -79,6 +87,50 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         stage = "memory self-test"
         type_line("selftest")
         wait_for(lambda: contains("Memory self-test passed."))
+        stage = "user mode and system calls"
+        type_line("clear")
+        type_line("mem")
+        baseline = re.search(r"Free / managed physical memory: (\d+)", wait_for(lambda: contains("Free / managed physical memory"))).group(1)
+        type_line("run hello")
+        wait_for(lambda: contains_line("Hello from ring 3!"))
+        wait_for(lambda: contains("User program exited with status 0"))
+        type_line("run badptr")
+        wait_for(lambda: contains_line("Invalid pointer rejected."))
+        type_line("run segments")
+        wait_for(lambda: contains_line("Null segment handled."))
+        type_line("run boundary")
+        wait_for(lambda: contains_line("Boundary checks passed."))
+        type_line("clear")
+        type_line("run fault")
+        wait_for(lambda: contains("User fault 0x0000000E error 0x00000005"))
+        type_line("clear")
+        type_line("run wcode")
+        wait_for(lambda: contains("User fault 0x0000000E error 0x00000007"))
+        type_line("run io")
+        wait_for(lambda: contains("User fault 0x0000000D"))
+        type_line("run spin")
+        wait_for(lambda: contains("User program timed out."))
+        type_line("write prog 31c031dbcd80")
+        type_line("clear")
+        type_line("runhex prog")
+        wait_for(lambda: contains("User program exited with status 0"))
+        type_line("write bad b")
+        type_line("runhex bad")
+        wait_for(lambda: contains("Executable must contain complete hex bytes."))
+        type_line("clear")
+        type_line("mem")
+        after = re.search(r"Free / managed physical memory: (\d+)", wait_for(lambda: contains("Free / managed physical memory"))).group(1)
+        assert after == baseline, f"user programs leaked frames: {baseline} -> {after}"
+        stage = "disk detection"
+        original_disk = Path(disk_path).read_bytes() if use_disk else None
+        type_line("disk status")
+        if use_disk:
+            wait_for(lambda: contains("Disk is not formatted for Boreal"))
+            type_line("disk save")
+            wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 2)
+            assert Path(disk_path).read_bytes() == original_disk, "unformatted disk was modified"
+        else:
+            wait_for(lambda: contains("No supported primary IDE disk"))
         stage = "filesystem"
         type_line("mkdir docs")
         type_line("cd docs")
@@ -105,12 +157,24 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         stage = "memory command"
         type_line("mem")
         wait_for(lambda: contains("Free / managed physical memory"))
+        if use_disk:
+            stage = "format and save"
+            type_line("disk format erase")
+            wait_for(lambda: contains("Disk formatted; previous contents destroyed."))
+            type_line("disk save")
+            wait_for(lambda: contains("RAM filesystem saved to disk."))
         stage = "reset and volatility"
         command("system_reset")
-        wait_for(lambda: contains("RAM filesystem: changes are lost on reboot."))
+        wait_for(lambda: contains("RAM files are lost unless saved with disk save."))
         type_line("cat /docs/note")
         wait_for(lambda: contains("File not found."))
-        print("QEMU GRUB boot, memory, shell, editor, history and volatile filesystem: PASS")
+        if use_disk:
+            stage = "restore after reset"
+            type_line("disk load")
+            wait_for(lambda: contains("Disk snapshot loaded; RAM filesystem replaced."))
+            type_line("cat /docs/note")
+            wait_for(lambda: contains_line("updated"))
+        print("QEMU GRUB boot, paging, shell and " + ("persistent disk" if use_disk else "no-disk mode") + ": PASS")
     except Exception as exc:
         try:
             detail = screen().replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
