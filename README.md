@@ -38,6 +38,8 @@ uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 selftest                basic frame and kernel heap tests
 dmesg                   boot log
+run hello               run a built-in ring-3 demonstration
+run fault               demonstrate a contained user page fault
 mkdir notes             create a directory
 cd notes                change directory
 pwd                     print current directory
@@ -51,6 +53,38 @@ rm hello                 remove a file or empty directory
 In `edit`, enter replacement lines and finish with a line containing just `.`;
 use `/cancel` on its own line to discard the replacement. `touch` creates an
 empty file. Paths may be relative or absolute and support `.` and `..`.
+
+### Experimental user programs
+
+`run hello` enters a tiny built-in program in x86 ring 3 and returns to the
+shell. `run badptr`, `run boundary`, `run segments`, `run fault`, `run wcode`,
+`run io`, and `run spin` demonstrate syscall validation, exception handling,
+segment handling, write protection, privileged-instruction trapping, and the
+approximately three-second watchdog. The fault and timeout examples are
+expected to stop with a diagnostic, not crash the kernel.
+
+`runhex <file>` loads a text file containing hexadecimal x86 machine-code
+bytes as a flat user image. For example:
+
+```text
+write demo 31c031dbcd80
+runhex demo
+```
+
+That image executes `xor eax,eax; xor ebx,ebx; int 0x80` and exits with status
+zero. The file can contain whitespace between hex digits. This is **not ELF**:
+the image loads at `0x80000000`, occupies at most one 4 KiB read-only code
+page, starts at its first byte, and has one writable stack page at
+`0x80001000` (initial ESP `0x80002000`). General registers start at zero.
+The current filesystem's text-size limit constrains practical program size.
+
+The experimental `int 0x80` ABI offers only `eax=0` (exit, status in `ebx`)
+and `eax=1` (write up to 512 bytes from user-readable `ebx`, length in `ecx`;
+returns the count in `eax`, or `0xffffffff` for invalid arguments). Unknown
+calls return `0xffffffff`. The shell waits for the single foreground program;
+there are no other processes, file syscalls, or background execution. Programs
+that fault or exceed the watchdog return to the shell. This is a prototype,
+not a hardened security boundary; use only trusted code in a disposable VM.
 
 ### Saving files to a virtual disk
 
@@ -95,10 +129,12 @@ and is not directly readable by Windows.
 - A 100 Hz PIT timer drives the uptime counter (which wraps after roughly
   497 days). CPU exceptions display the error code and registers; page faults
   also display CR2. A small in-memory boot log is available via `dmesg`.
-- Supervisor-only paging identity maps the first 128 MiB (except page zero);
-  a kernel mapping API can map pages above 1 GiB. There are no separate address
-  spaces, user mode, process scheduler, executable loader, syscall interface,
-  access control, or isolation. All code still runs in ring 0.
+- Paging identity maps the first 128 MiB as supervisor-only (except page zero).
+  A single foreground user program can run in ring 3 with user-accessible code
+  and stack pages, a TSS kernel interrupt stack, and two `int 0x80` calls.
+  These mappings are removed on exit; there is no per-process page directory,
+  multitasking, full executable format, or users/permissions. Non-PAE x86 has
+  no NX protection here, and the system is not a hardened security boundary.
 - The disk driver supports only a legacy IDE primary master with 512-byte
   sectors; persistence is explicit snapshot save/load, not automatic. There
   is no installer, saved system settings, networking, USB, sound, or graphical
@@ -108,6 +144,6 @@ and is not directly readable by Windows.
   compatibility are not established. Test in a virtual machine first.
 
 Future work should strengthen the block/filesystem layer and add separate
-address spaces, isolated processes, a scheduler, syscalls, and an executable loader.
+address spaces, preemptive scheduling, richer syscalls, and an ELF loader.
 Only after those foundations are tested should networking, a desktop, broader
 hardware support, and installation features be built on top.

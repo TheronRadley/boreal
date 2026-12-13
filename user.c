@@ -14,7 +14,7 @@
 extern void user_enter(uint32_t entry, uint32_t stack_top);
 #define DECL_IMAGE(name) extern const uint8_t user_##name##_start[], user_##name##_end[]
 DECL_IMAGE(hello); DECL_IMAGE(fault); DECL_IMAGE(io); DECL_IMAGE(badptr);
-DECL_IMAGE(segments); DECL_IMAGE(spin);
+DECL_IMAGE(segments); DECL_IMAGE(spin); DECL_IMAGE(boundary); DECL_IMAGE(wcode);
 
 static int running, reason;
 static uint32_t deadline, exit_code;
@@ -101,10 +101,11 @@ fail:
 }
 void user_run_builtin(const char *name)
 {
-#define RUN(n) if (equal(name, #n)) { run_image(user_##n##_start, (size_t)(user_##n##_end - user_##n##_start)); return; }
+#define RUN(n) if (equal(name, #n)) { run_image(user_##n##_start, (size_t)((uintptr_t)user_##n##_end - (uintptr_t)user_##n##_start)); return; }
     RUN(hello); RUN(fault); RUN(io); RUN(badptr); RUN(segments); RUN(spin);
+    RUN(boundary); RUN(wcode);
 #undef RUN
-    vga_puts("Usage: run hello|fault|io|badptr|segments|spin\n");
+    vga_puts("Usage: run hello|fault|io|badptr|segments|spin|boundary|wcode\n");
 }
 static int hex_value(char c)
 {

@@ -52,6 +52,52 @@ user_badptr_start:
 .endmsg:
 user_badptr_end:
 
+global user_wcode_start, user_wcode_end
+user_wcode_start:
+    mov byte [0x80000000], 0x90 ; code is user-readable but not writable
+    ud2
+user_wcode_end:
+
+global user_boundary_start, user_boundary_end
+user_boundary_start:
+    mov eax, 1
+    mov ebx, 0x80001FFF
+    mov ecx, 2                  ; crosses end of user mapping
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 1
+    mov ebx, 0xFFFFFFF0
+    mov ecx, 32                 ; wraps a 32-bit pointer
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 1
+    mov ebx, 0x80000000
+    mov ecx, 513                ; exceeds maximum syscall write
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 42                 ; unknown syscall
+    int 0x80
+    cmp eax, -1
+    jne .failed
+    mov eax, 1
+    mov ebx, 0x80000000 + (.msg - user_boundary_start)
+    mov ecx, .endmsg - .msg
+    int 0x80
+    xor ebx, ebx
+    xor eax, eax
+    int 0x80
+.failed:
+    mov ebx, 1
+    xor eax, eax
+    int 0x80
+    ud2
+.msg: db 'Boundary checks passed.', 10
+.endmsg:
+user_boundary_end:
+
 global user_segments_start, user_segments_end
 user_segments_start:
     xor eax, eax
