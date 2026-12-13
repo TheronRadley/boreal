@@ -6,3 +6,5 @@ boreal.iso
 /tests/fs_test
 
 /tests/disk_test
+
+/tests/elf_test

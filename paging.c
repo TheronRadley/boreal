@@ -49,12 +49,6 @@ static int map(uint32_t virt, uint32_t phys, int user, int writable)
 }
 
 int paging_map(uint32_t virt, uint32_t phys) { return map(virt, phys, 0, 1); }
-int paging_map_user(uint32_t virt, uint32_t phys, int writable)
-{
-    /* Reserve one PDE exclusively for the active user program. */
-    if (virt < 0x80000000u || virt >= 0x80400000u) return -1;
-    return map(virt, phys, 1, writable);
-}
 
 int paging_unmap(uint32_t virt)
 {
@@ -69,4 +63,76 @@ int paging_unmap(uint32_t virt)
     directory[pde] = 0;
     frame_free((uint32_t)table);
     return 0;
+}
+
+/* A user address space gets its own directory and user page tables; only the
+   immutable supervisor identity-map entries are shared with the kernel. */
+uint32_t paging_space_create(void)
+{
+    uint32_t space = frame_alloc();
+    if (!space) return 0;
+    uint32_t *dir = (uint32_t *)space;
+    for (uint32_t i = 0; i < 1024; ++i) dir[i] = i < IDENTITY_TABLES ? directory[i] : 0;
+    return space;
+}
+
+int paging_space_map_user(uint32_t space, uint32_t virt, uint32_t phys, int writable)
+{
+    if (!space || (space & 4095u) || virt < 0x80000000u || virt >= 0x80400000u ||
+        (virt & 4095u) || (phys & 4095u)) return -1;
+    uint32_t *dir = (uint32_t *)space;
+    uint32_t pde = virt >> 22, pte = (virt >> 12) & 1023u;
+    uint32_t *table;
+    if (!(dir[pde] & PRESENT)) {
+        uint32_t frame = frame_alloc();
+        if (!frame) return -1;
+        table = (uint32_t *)frame;
+        for (uint32_t i = 0; i < 1024; ++i) table[i] = 0;
+        dir[pde] = frame | PRESENT | WRITABLE | USER;
+    } else {
+        if (!(dir[pde] & USER)) return -1;
+        table = (uint32_t *)(dir[pde] & ~4095u);
+    }
+    if (table[pte] & PRESENT) return -1;
+    table[pte] = phys | PRESENT | USER | (writable ? WRITABLE : 0);
+    return 0; /* address space is not active during construction */
+}
+
+int paging_space_readable(uint32_t space, uint32_t address, uint32_t length)
+{
+    const uint32_t start = 0x80000000u, end = 0x80400000u;
+    if (!space || address < start || address > end || length > end - address) return 0;
+    if (!length) return 1;
+    uint32_t *dir = (uint32_t *)space;
+    uint32_t last = address + length - 1u;
+    uint32_t page = address & ~4095u;
+    for (;;) {
+        uint32_t entry = dir[page >> 22];
+        if ((entry & (PRESENT | USER)) != (PRESENT | USER)) return 0;
+        uint32_t *table = (uint32_t *)(entry & ~4095u);
+        if ((table[(page >> 12) & 1023u] & (PRESENT | USER)) != (PRESENT | USER)) return 0;
+        if (page == (last & ~4095u)) return 1;
+        page += PAGE_SIZE;
+    }
+}
+
+void paging_space_activate(uint32_t space)
+{
+    __asm__ volatile ("mov %0, %%cr3" : : "r" (space) : "memory");
+}
+void paging_activate_kernel(void)
+{
+    paging_space_activate((uint32_t)directory);
+}
+void paging_space_destroy(uint32_t space)
+{
+    if (!space) return;
+    uint32_t active;
+    __asm__ volatile ("mov %%cr3, %0" : "=r" (active));
+    if (active == space) return; /* Never free the active directory. */
+    uint32_t *dir = (uint32_t *)space;
+    /* Only the dedicated user PDE can be allocated by space_map_user. */
+    if (dir[0x80000000u >> 22] & PRESENT)
+        frame_free(dir[0x80000000u >> 22] & ~4095u);
+    frame_free(space);
 }

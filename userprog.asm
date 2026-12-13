@@ -120,4 +120,8 @@ global user_spin_start, user_spin_end
 user_spin_start:
     jmp user_spin_start
 user_spin_end:
+global user_elf_example
+user_elf_example:
+    incbin "examples/hello.elf.hex"
+    db 0
 section .note.GNU-stack noalloc noexec nowrite progbits

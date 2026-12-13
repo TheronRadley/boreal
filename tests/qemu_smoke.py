@@ -117,6 +117,18 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         type_line("write bad b")
         type_line("runhex bad")
         wait_for(lambda: contains("Executable must contain complete hex bytes."))
+        type_line("runelf prog")
+        wait_for(lambda: contains("Unsupported or invalid ELF32 executable."))
+        if not use_disk:
+            stage = "ELF loader"
+            type_line("example")
+            wait_for(lambda: contains("Created hello.elf in RAM"))
+            type_line("example")
+            wait_for(lambda: contains("hello.elf already exists; not overwritten."))
+            type_line("clear")
+            type_line("runelf hello.elf")
+            wait_for(lambda: contains_line("Elf test!"))
+            wait_for(lambda: contains("User program exited with status 0"))
         type_line("clear")
         type_line("mem")
         after = re.search(r"Free / managed physical memory: (\d+)", wait_for(lambda: contains("Free / managed physical memory"))).group(1)

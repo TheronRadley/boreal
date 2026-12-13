@@ -10,7 +10,7 @@ NASM := nasm
 HOSTCC ?= cc
 CFLAGS := -std=c99 -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -fno-pie -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -Wall -Wextra -Werror -O2
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib
-C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c console.c timer.c memory.c fs.c log.c paging.c ata.c disk.c tss.c user.c
+C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c console.c timer.c memory.c fs.c log.c paging.c ata.c disk.c tss.c user.c elf.c
 OBJECTS := boot.o irq.o userentry.o userprog.o $(C_SOURCES:.c=.o)
 
 .PHONY: all clean iso run test
@@ -21,6 +21,8 @@ boreal.bin: $(OBJECTS) linker.ld
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+userprog.o: examples/hello.elf.hex
 
 %.o: %.asm
 	$(NASM) -f elf32 $< -o $@
@@ -39,9 +41,11 @@ test:
 	./tests/fs_test
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/disk_test.c disk.c fs.c -o tests/disk_test
 	./tests/disk_test
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/elf_test.c elf.c -o tests/elf_test
+	./tests/elf_test
 
 clean:
-	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/fs_test tests/disk_test
+	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/fs_test tests/disk_test tests/elf_test
 	rm -rf iso
 
 -include $(C_SOURCES:.c=.d)

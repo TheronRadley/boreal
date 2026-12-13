@@ -8,6 +8,8 @@ struct syscall_frame {
 };
 void user_run_builtin(const char *name);
 void user_run_hex(const char *path);
+void user_run_elf(const char *path);
+void user_install_example(void);
 int user_active(void);
 int user_timeout_check(void);
 void user_fault(uint32_t vector, uint32_t error, uint32_t eip);
