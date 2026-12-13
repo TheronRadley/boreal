@@ -19,7 +19,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
+    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
 };
 
 static int equal(const char *a, const char *b)
@@ -230,7 +230,7 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest disk run runhex runelf example ls pwd cd mkdir touch write cat rm edit\n"
+                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
@@ -259,6 +259,7 @@ static void execute(char *line)
         vga_puts(" / "); console_u32(memory_total_frames() * 4);
         vga_puts(" KiB (first 128 MiB, excluding kernel and reserved regions)\n");
     } else if (equal(cmd, "run")) user_run_builtin(args);
+    else if (equal(cmd, "parallel")) user_run_parallel(args);
     else if (equal(cmd, "runhex")) user_run_hex(args);
     else if (equal(cmd, "runelf")) user_run_elf(args);
     else if (equal(cmd, "example")) user_install_example();

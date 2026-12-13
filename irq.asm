@@ -23,8 +23,7 @@ extern user_return_from_interrupt
     mov ebx, esp
     and esp, 0xfffffff0
     sub esp, 12
-    lea eax, [ebx + 16]       ; saved pusha frame
-    push eax
+    push ebx                  ; saved segments and pusha frame
 %endmacro
 %macro LEAVE_C 0
     mov esp, ebx

@@ -23,7 +23,7 @@ void paging_init(void)
     __asm__ volatile ("mov %0, %%cr3" : : "r" ((uint32_t)directory) : "memory");
     uint32_t cr0;
     __asm__ volatile ("mov %%cr0, %0" : "=r" (cr0));
-    cr0 |= 0x80010000u; /* paging and supervisor write-protect */
+    cr0 |= 0x8001000Cu; /* paging, write-protect, and disabled FPU (EM/TS) */
     __asm__ volatile ("mov %0, %%cr0" : : "r" (cr0) : "memory");
 }
 

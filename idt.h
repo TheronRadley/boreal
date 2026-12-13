@@ -2,20 +2,21 @@
 #define BOREAL_IDT_H
 
 #include <stdint.h>
+#include "trap.h"
 
 typedef void (*irq_handler_t)(void);
 
 void idt_init(void);
 void irq_register_handler(uint8_t irq, irq_handler_t handler);
 struct irq_frame {
-    uint32_t edi, esi, ebp, saved_esp, ebx, edx, ecx, eax;
-    uint32_t irq, eip, cs, eflags;
+    struct trap_registers regs;
+    uint32_t irq, eip, cs, eflags, user_esp, user_ss;
 };
-int irq_dispatch(const struct irq_frame *frame);
+int irq_dispatch(struct irq_frame *frame);
 struct exception_frame {
-    uint32_t edi, esi, ebp, saved_esp, ebx, edx, ecx, eax;
-    uint32_t vector, error, eip, cs, eflags;
+    struct trap_registers regs;
+    uint32_t vector, error, eip, cs, eflags, user_esp, user_ss;
 };
-int exception_dispatch(const struct exception_frame *frame);
+int exception_dispatch(struct exception_frame *frame);
 
 #endif
