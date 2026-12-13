@@ -60,6 +60,10 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             current = screen()
             return current if text in current else None
 
+        def contains_line(text):
+            current = screen()
+            return current if text in [line.rstrip() for line in current.splitlines()] else None
+
         def key(name):
             command(f"sendkey {name} 30")
             time.sleep(0.06)
@@ -82,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("/docs"))
         type_line("write note hello")
         type_line("cat note")
-        wait_for(lambda: contains("hello"))
+        wait_for(lambda: contains_line("hello"))
         stage = "editor"
         type_line("edit note")
         wait_for(lambda: contains("Enter replacement text"))
@@ -90,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         type_line(".")
         wait_for(lambda: contains("Saved in memory"))
         type_line("cat note")
-        wait_for(lambda: contains("updated"))
+        wait_for(lambda: contains_line("updated"))
         stage = "history and completion"
         type_line("clear")
         key("u"); key("p"); key("t"); key("tab"); key("ret")
