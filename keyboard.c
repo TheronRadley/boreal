@@ -30,11 +30,22 @@ static volatile char buffer[256];
 static volatile uint8_t head, tail;
 static uint8_t left_shift, right_shift, caps_lock, caps_down, extended;
 
+static void enqueue(char c)
+{
+    uint8_t next = (uint8_t)(head + 1);
+    if (next != tail) { buffer[head] = c; head = next; }
+}
+
 static void keyboard_irq(void)
 {
     uint8_t code = inb(0x60);
     if (code == 0xE0 || code == 0xE1) { extended = 1; return; }
-    if (extended) { extended = 0; return; }
+    if (extended) {
+        extended = 0;
+        if (code == 0x48) enqueue(KEY_UP);
+        else if (code == 0x50) enqueue(KEY_DOWN);
+        return;
+    }
     if (code == 0x2A) { left_shift = 1; return; }
     if (code == 0xAA) { left_shift = 0; return; }
     if (code == 0x36) { right_shift = 1; return; }
@@ -52,10 +63,7 @@ static void keyboard_irq(void)
     if (c >= 'a' && c <= 'z') {
         if (shift ^ caps_lock) c = (char)(c - 'a' + 'A');
     } else if (shift && shifted[code]) c = shifted[code];
-    if (c) {
-        uint8_t next = (uint8_t)(head + 1);
-        if (next != tail) { buffer[head] = c; head = next; }
-    }
+    if (c) enqueue(c);
 }
 
 void keyboard_init(void)

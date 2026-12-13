@@ -1,6 +1,7 @@
 #include "idt.h"
 #include "io.h"
 #include "vga.h"
+#include "console.h"
 #include <stddef.h>
 
 struct idt_entry {
@@ -110,13 +111,26 @@ void irq_dispatch(uint32_t irq)
     outb(0x20, 0x20);
 }
 
-void exception_dispatch(uint32_t vector)
+void exception_dispatch(const struct exception_frame *frame)
 {
-    static const char hex[] = "0123456789ABCDEF";
     __asm__ volatile ("cli");
-    vga_puts("\nCPU exception 0x");
-    vga_putc(hex[(vector >> 4) & 15]);
-    vga_putc(hex[vector & 15]);
-    vga_puts(". System halted.\n");
+    vga_puts("\nCPU exception "); console_hex(frame->vector);
+    vga_puts(" error "); console_hex(frame->error);
+    vga_puts("\nEIP "); console_hex(frame->eip);
+    vga_puts(" CS "); console_hex(frame->cs);
+    vga_puts(" EFLAGS "); console_hex(frame->eflags);
+    vga_puts("\nEAX "); console_hex(frame->eax);
+    vga_puts(" EBX "); console_hex(frame->ebx);
+    vga_puts(" ECX "); console_hex(frame->ecx);
+    vga_puts(" EDX "); console_hex(frame->edx);
+    vga_puts("\nESI "); console_hex(frame->esi);
+    vga_puts(" EDI "); console_hex(frame->edi);
+    vga_puts(" EBP "); console_hex(frame->ebp);
+    if (frame->vector == 14) {
+        uint32_t address;
+        __asm__ volatile ("mov %%cr2, %0" : "=r" (address));
+        vga_puts("\nFault address "); console_hex(address);
+    }
+    vga_puts("\nSystem halted.\n");
     for (;;) __asm__ volatile ("hlt");
 }

@@ -2,17 +2,35 @@
 #include "keyboard.h"
 #include "vga.h"
 #include "io.h"
+#include "console.h"
+#include "memory.h"
+#include "timer.h"
+#include "fs.h"
+#include "log.h"
 #include <stddef.h>
 #include <stdint.h>
 
 #define LINE_SIZE 256
+#define HISTORY_SIZE 8
+static char history[HISTORY_SIZE][LINE_SIZE];
+static unsigned int history_count;
+static const char *const commands[] = {
+    "help", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
+    "uptime", "mem", "dmesg", "selftest", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
+};
 
 static int equal(const char *a, const char *b)
 {
     while (*a && *a == *b) { ++a; ++b; }
     return *a == *b;
 }
-
+static size_t length(const char *s) { size_t n = 0; while (s[n]) ++n; return n; }
+static void copy(char *d, const char *s) { while ((*d++ = *s++)) { } }
+static int prefix(const char *s, const char *p)
+{
+    while (*p) if (*s++ != *p++) return 0;
+    return 1;
+}
 static void banner(void)
 {
     vga_puts(" ____                            _ \n"
@@ -22,35 +40,125 @@ static void banner(void)
              "|____/ \\___/|_|  \\___|\\__,_| |_|\n"
              "Boreal OS v1.0\n");
 }
-
-static void skip_spaces(const char **p)
+static void replace_line(char *line, size_t *len, const char *replacement)
 {
-    while (**p == ' ' || **p == '\t') ++*p;
+    while (*len) { vga_putc('\b'); --*len; }
+    while (*replacement && *len < LINE_SIZE - 1) {
+        line[(*len)++] = *replacement; vga_putc(*replacement++);
+    }
+    line[*len] = '\0';
 }
 
+/* End-of-line editing only; arrows navigate shell history, Tab completes a
+   unique command name. Editor input deliberately has no history/completion. */
+static void read_line(char *line, int shell_mode)
+{
+    size_t len = 0;
+    unsigned int position = history_count;
+    char draft[LINE_SIZE];
+    draft[0] = line[0] = '\0';
+    for (;;) {
+        char c = keyboard_getchar();
+        if (c == '\n') { vga_putc('\n'); line[len] = '\0'; return; }
+        if (c == '\b') {
+            if (len) { --len; line[len] = '\0'; vga_putc('\b'); }
+        } else if (shell_mode && c == KEY_UP) {
+            if (position) {
+                if (position == history_count) copy(draft, line);
+                --position; replace_line(line, &len, history[position]);
+            }
+        } else if (shell_mode && c == KEY_DOWN) {
+            if (position < history_count) {
+                ++position;
+                replace_line(line, &len, position == history_count ? draft : history[position]);
+            }
+        } else if (shell_mode && c == '\t') {
+            const char *match = 0; unsigned int matches = 0;
+            if (!len) continue;
+            for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i)
+                if (prefix(commands[i], line)) { match = commands[i]; ++matches; }
+            if (matches == 1) replace_line(line, &len, match);
+        } else if (c >= ' ' && c <= '~' && len < LINE_SIZE - 1) {
+            line[len++] = c; line[len] = '\0'; vga_putc(c);
+        }
+    }
+}
+static void remember(const char *line)
+{
+    if (!*line) return;
+    if (history_count == HISTORY_SIZE) {
+        for (unsigned int i = 1; i < HISTORY_SIZE; ++i) copy(history[i - 1], history[i]);
+        --history_count;
+    }
+    copy(history[history_count++], line);
+}
+static void skip_spaces(const char **p) { while (**p == ' ' || **p == '\t') ++*p; }
 static int parse_color(const char **p, uint8_t *value)
 {
-    unsigned int n = 0;
-    int digits = 0;
+    unsigned int n = 0; int digits = 0;
     while (**p >= '0' && **p <= '9') {
         n = n * 10u + (unsigned int)(**p - '0');
         if (n > 15) return 0;
-        ++*p;
-        digits = 1;
+        ++*p; digits = 1;
     }
-    *value = (uint8_t)n;
-    return digits;
+    *value = (uint8_t)n; return digits;
 }
-
 static void reboot(void)
 {
     __asm__ volatile ("cli");
-    /* Wait for the 8042 input buffer to become empty before issuing reset. */
     while (inb(0x64) & 0x02) { }
     outb(0x64, 0xFE);
     for (;;) __asm__ volatile ("hlt");
 }
-
+static void print_path(void)
+{
+    int parts[FS_MAX_NODES], count = 0, node = fs_cwd();
+    while (node && count < FS_MAX_NODES) { parts[count++] = node; node = fs_parent(node); }
+    vga_putc('/');
+    while (count) { vga_puts(fs_name(parts[--count])); if (count) vga_putc('/'); }
+    vga_putc('\n');
+}
+static void list_entry(const char *name, int dir)
+{
+    vga_puts(name); if (dir) vga_putc('/'); vga_putc('\n');
+}
+static void edit_file(const char *path)
+{
+    if (!*path) { vga_puts("Usage: edit <file>\n"); return; }
+    int node = fs_resolve(path);
+    if (node >= 0 && fs_is_dir(node)) { vga_puts("Not a file.\n"); return; }
+    char text[FS_FILE_MAX + 1], line[LINE_SIZE];
+    size_t len = 0;
+    text[0] = '\0';
+    vga_puts("Enter replacement text; a single . on a line saves. /cancel aborts.\n");
+    for (;;) {
+        vga_puts(": "); read_line(line, 0);
+        if (equal(line, "/cancel")) { vga_puts("Cancelled.\n"); return; }
+        if (equal(line, ".")) break;
+        size_t n = length(line);
+        if (len + n + 1 > FS_FILE_MAX) { vga_puts("File full; save or cancel.\n"); continue; }
+        for (size_t i = 0; i < n; ++i) text[len++] = line[i];
+        text[len++] = '\n'; text[len] = '\0';
+    }
+    if ((node < 0 && fs_touch(path) < 0) || fs_write(path, text) < 0)
+        vga_puts("Could not save file.\n");
+    else vga_puts("Saved in memory (lost on reboot).\n");
+}
+static void selftest(void)
+{
+    uint32_t before = memory_free_frames();
+    uint32_t frame = frame_alloc();
+    int ok = frame && !(frame & 4095u) && memory_free_frames() + 1 == before;
+    if (frame) frame_free(frame);
+    if (memory_free_frames() != before) ok = 0;
+    void *a = kmalloc(13), *b = kmalloc(1000);
+    if (!a || !b || ((size_t)a & 7u) || ((size_t)b & 7u)) ok = 0;
+    kfree(a); kfree(b);
+    void *large = kmalloc(60000);
+    if (!large) ok = 0;
+    kfree(large);
+    vga_puts(ok ? "Memory self-test passed.\n" : "Memory self-test failed.\n");
+}
 static void execute(char *line)
 {
     char *cmd = line;
@@ -60,66 +168,68 @@ static void execute(char *line)
     if (*args) { *args++ = '\0'; while (*args == ' ') ++args; }
     if (!*cmd) return;
     if (equal(cmd, "help")) {
-        vga_puts("Commands: help clear echo about version color banner reboot halt\n"
-                 "color <foreground 0-15> <background 0-15>\n");
-    } else if (equal(cmd, "clear")) {
-        vga_clear();
-    } else if (equal(cmd, "echo")) {
-        vga_puts(args); vga_putc('\n');
-    } else if (equal(cmd, "about")) {
-        vga_puts("Boreal: a 32-bit x86 hobby operating system.\n");
-    } else if (equal(cmd, "version")) {
-        vga_puts("Boreal OS v1.0\n");
-    } else if (equal(cmd, "color")) {
-        const char *p = args;
-        uint8_t fg, bg;
+        vga_puts("help clear echo about version color banner reboot halt\n"
+                 "uptime mem dmesg selftest ls pwd cd mkdir touch write cat rm edit\n"
+                 "Up/Down: history. Tab: complete a command.\n"
+                 "Files are in RAM and lost on reboot.\n");
+    } else if (equal(cmd, "clear")) vga_clear();
+    else if (equal(cmd, "echo")) { vga_puts(args); vga_putc('\n'); }
+    else if (equal(cmd, "about")) vga_puts("Boreal: a 32-bit x86 hobby operating system.\n");
+    else if (equal(cmd, "version")) vga_puts("Boreal OS v1.0\n");
+    else if (equal(cmd, "color")) {
+        const char *p = args; uint8_t fg, bg;
         if (!parse_color(&p, &fg) || (*p != ' ' && *p != '\t')) {
-            vga_puts("Usage: color <fg 0-15> <bg 0-15>\n");
-            return;
+            vga_puts("Usage: color <fg 0-15> <bg 0-15>\n"); return;
         }
         skip_spaces(&p);
-        if (!parse_color(&p, &bg)) {
-            vga_puts("Usage: color <fg 0-15> <bg 0-15>\n");
-            return;
-        }
+        if (!parse_color(&p, &bg)) { vga_puts("Usage: color <fg 0-15> <bg 0-15>\n"); return; }
         skip_spaces(&p);
-        if (*p) vga_puts("Usage: color <fg 0-15> <bg 0-15>\n");
-        else vga_set_color(fg, bg);
-    } else if (equal(cmd, "banner")) {
-        banner();
-    } else if (equal(cmd, "reboot")) {
-        vga_puts("Rebooting...\n");
-        reboot();
-    } else if (equal(cmd, "halt")) {
-        vga_puts("System halted.\n");
-        __asm__ volatile ("cli");
+        if (*p) vga_puts("Usage: color <fg 0-15> <bg 0-15>\n"); else vga_set_color(fg, bg);
+    } else if (equal(cmd, "banner")) banner();
+    else if (equal(cmd, "reboot")) { vga_puts("Rebooting...\n"); reboot(); }
+    else if (equal(cmd, "halt")) {
+        vga_puts("System halted.\n"); __asm__ volatile ("cli");
         for (;;) __asm__ volatile ("hlt");
-    } else {
-        vga_puts("Unknown command: "); vga_puts(cmd); vga_putc('\n');
-    }
+    } else if (equal(cmd, "uptime")) {
+        console_u32(timer_ticks() / TIMER_HZ); vga_puts(" seconds\n");
+    } else if (equal(cmd, "mem")) {
+        vga_puts("Free / managed physical memory: "); console_u32(memory_free_frames() * 4);
+        vga_puts(" / "); console_u32(memory_total_frames() * 4);
+        vga_puts(" KiB (first 128 MiB, excluding kernel and reserved regions)\n");
+    } else if (equal(cmd, "dmesg")) log_print();
+    else if (equal(cmd, "selftest")) selftest();
+    else if (equal(cmd, "pwd")) print_path();
+    else if (equal(cmd, "ls")) {
+        int node = *args ? fs_resolve(args) : fs_cwd();
+        if (!fs_is_dir(node)) vga_puts("Directory not found.\n"); else fs_list(node, list_entry);
+    } else if (equal(cmd, "cd")) {
+        if (fs_cd(*args ? args : "/") < 0) vga_puts("Directory not found.\n");
+    } else if (equal(cmd, "mkdir")) {
+        if (fs_mkdir(args) < 0) vga_puts("Cannot create directory.\n");
+    } else if (equal(cmd, "touch")) {
+        if (fs_touch(args) < 0) vga_puts("Cannot create file.\n");
+    } else if (equal(cmd, "cat")) {
+        const char *text = fs_read(fs_resolve(args));
+        if (!text) vga_puts("File not found.\n");
+        else { vga_puts(text); if (!*text || text[length(text) - 1] != '\n') vga_putc('\n'); }
+    } else if (equal(cmd, "rm")) {
+        if (fs_remove(args) < 0) vga_puts("Cannot remove: missing, current, root, or nonempty directory.\n");
+    } else if (equal(cmd, "write")) {
+        char *text = args;
+        while (*text && *text != ' ') ++text;
+        if (!*args || !*text) { vga_puts("Usage: write <file> <text>\n"); return; }
+        *text++ = '\0'; while (*text == ' ') ++text;
+        int node = fs_resolve(args);
+        if ((node < 0 && fs_touch(args) < 0) || fs_write(args, text) < 0) vga_puts("Cannot write file.\n");
+    } else if (equal(cmd, "edit")) edit_file(args);
+    else { vga_puts("Unknown command: "); vga_puts(cmd); vga_putc('\n'); }
 }
-
 void shell_run(void)
 {
     char line[LINE_SIZE];
     banner();
+    vga_puts("RAM filesystem: changes are lost on reboot. Type help.\n");
     for (;;) {
-        size_t length = 0;
-        vga_puts("boreal> ");
-        for (;;) {
-            char c = keyboard_getchar();
-            if (c == '\n') {
-                vga_putc('\n');
-                line[length] = '\0';
-                execute(line);
-                break;
-            }
-            if (c == '\b') {
-                if (length) { --length; vga_putc('\b'); }
-            } else if (c >= ' ' && c <= '~' && length < LINE_SIZE - 1) {
-                line[length++] = c;
-                vga_putc(c);
-            }
-        }
+        vga_puts("boreal> "); read_line(line, 1); remember(line); execute(line);
     }
 }

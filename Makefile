@@ -7,12 +7,13 @@ CC := gcc
 LD := ld
 endif
 NASM := nasm
+HOSTCC ?= cc
 CFLAGS := -std=c99 -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -fno-pie -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -Wall -Wextra -Werror -O2
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib
-C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c
+C_SOURCES := kernel.c string.c vga.c idt.c keyboard.c shell.c console.c timer.c memory.c fs.c log.c
 OBJECTS := boot.o irq.o $(C_SOURCES:.c=.o)
 
-.PHONY: all clean iso run
+.PHONY: all clean iso run test
 all: boreal.bin
 
 boreal.bin: $(OBJECTS) linker.ld
@@ -33,8 +34,12 @@ iso: boreal.bin grub.cfg
 run: iso
 	qemu-system-i386 -cdrom boreal.iso
 
+test:
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/fs_test.c fs.c -o tests/fs_test
+	./tests/fs_test
+
 clean:
-	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso
+	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/fs_test
 	rm -rf iso
 
 -include $(C_SOURCES:.c=.d)

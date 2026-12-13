@@ -5,13 +5,17 @@ extern exception_dispatch
 
 ; Save the interrupted context and align the stack for C, regardless of the
 ; stack alignment at the point where the interrupt occurred.
-%macro CALL_C 1
+%macro CALL_C 2
     pusha
     cld
     mov ebx, esp
     and esp, 0xfffffff0
     sub esp, 12
-    push dword [ebx + 32]
+%if %2 = 1
+    push ebx                  ; exception frame
+%else
+    push dword [ebx + 32]    ; IRQ number
+%endif
     call %1
     mov esp, ebx
     popa
@@ -21,7 +25,7 @@ extern exception_dispatch
 global irq%1
 irq%1:
     push dword %1
-    CALL_C irq_dispatch
+    CALL_C irq_dispatch, 0
     add esp, 4
     iretd
 %endmacro
@@ -41,7 +45,7 @@ isr%1:
     push dword 0
 %endif
     push dword %1
-    CALL_C exception_dispatch
+    CALL_C exception_dispatch, 1
     add esp, 8
     iretd
 %endmacro
@@ -60,7 +64,7 @@ global isr_default
 isr_default:
     push dword 0
     push dword 255
-    CALL_C exception_dispatch
+    CALL_C exception_dispatch, 1
     add esp, 8
     iretd
 
