@@ -12,6 +12,7 @@
 #include "ata.h"
 #include "user.h"
 #include "dashboard.h"
+#include "help.h"
 #include "browser.h"
 #include "editor.h"
 #include <stddef.h>
@@ -308,11 +309,8 @@ static void execute(char *line)
     if (*args) { *args++ = '\0'; while (*args == ' ') ++args; }
     if (!*cmd) return;
     if (equal(cmd, "help")) {
-        vga_puts("help dashboard files clear echo about version color banner reboot halt\n"
-                 "uptime mem fsinfo dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat cp mv rm edit vedit\n"
-                 "Up/Down: history. Tab: complete a command.\n"
-                 "RAM files are lost unless saved: disk status/save/load.\n"
-                 "disk format erase DESTROYS the primary IDE master disk.\n");
+        if (*args) vga_puts("Usage: help\n");
+        else help_run();
     } else if (equal(cmd, "dashboard")) {
         const char *chosen = dashboard_run();
         if (chosen) {
