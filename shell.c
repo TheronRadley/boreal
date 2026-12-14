@@ -219,14 +219,19 @@ static void disk_command(const char *args)
     if (equal(args, "status")) result = disk_status();
     else if (equal(args, "format erase")) result = disk_format();
     else if (equal(args, "save")) result = disk_save();
-    else if (equal(args, "load")) result = disk_load();
+    else if (equal(args, "load")) result = disk_load(0);
+    else if (equal(args, "load discard")) result = disk_load(1);
     else {
-        vga_puts("disk status | disk save | disk load | disk format erase\n"
+        vga_puts("disk status | disk save | disk load [discard] | disk format erase\n"
                  "WARNING: format destroys data on the primary IDE master.\n"
                  "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");
         return;
     }
-    if (result == DISK_NO_DEVICE) vga_puts("No supported primary IDE disk (or disk too small).\n");
+    if (equal(args, "status"))
+        vga_puts(fs_has_unsaved_changes() ? "RAM filesystem: unsaved changes.\n" :
+                 "RAM filesystem: no changes since boot or last save/load.\n");
+    if (result == DISK_UNSAVED) vga_puts("Unsaved RAM changes: use disk save or disk load discard.\n");
+    else if (result == DISK_NO_DEVICE) vga_puts("No supported primary IDE disk (or disk too small).\n");
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
     else if (result == DISK_NO_SNAPSHOT) vga_puts("No valid saved snapshot found.\n");
     else if (result == DISK_IO_ERROR) vga_puts("Disk I/O error; previous save may still be available.\n");

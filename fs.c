@@ -7,6 +7,7 @@ struct node {
 };
 static struct node nodes[FS_MAX_NODES];
 static int cwd;
+static int unsaved;
 
 static int equal(const char *a, const char *b)
 {
@@ -23,8 +24,9 @@ static int child(int parent, const char *name)
 }
 void fs_init(void)
 {
+    for (int i = 0; i < FS_MAX_NODES; ++i) nodes[i].used = 0;
     nodes[0].used = 1; nodes[0].dir = 1; nodes[0].parent = 0;
-    nodes[0].name[0] = '\0'; cwd = 0;
+    nodes[0].name[0] = nodes[0].data[0] = '\0'; cwd = 0; unsaved = 0;
 }
 
 /* Resolve every component and reject overlong names instead of truncating. */
@@ -83,7 +85,7 @@ static int create(const char *path, int dir)
     for (int i = 1; i < FS_MAX_NODES; ++i) {
         if (!nodes[i].used) {
             nodes[i].used = 1; nodes[i].dir = dir; nodes[i].parent = parent;
-            copy(nodes[i].name, last); nodes[i].data[0] = '\0'; return i;
+            copy(nodes[i].name, last); nodes[i].data[0] = '\0'; unsaved = 1; return i;
         }
     }
     return -1;
@@ -98,7 +100,8 @@ int fs_write(const char *path, const char *text)
 {
     int node = fs_resolve(path);
     if (node < 0 || nodes[node].dir || length(text) > FS_FILE_MAX) return -1;
-    copy(nodes[node].data, text); return 0;
+    if (!equal(nodes[node].data, text)) { copy(nodes[node].data, text); unsaved = 1; }
+    return 0;
 }
 int fs_remove(const char *path)
 {
@@ -106,7 +109,7 @@ int fs_remove(const char *path)
     if (node <= 0 || node == cwd) return -1;
     for (int i = 1; i < FS_MAX_NODES; ++i)
         if (nodes[i].used && nodes[i].parent == node) return -1;
-    nodes[node].used = 0; return 0;
+    nodes[node].used = 0; unsaved = 1; return 0;
 }
 int fs_cd(const char *path)
 {
@@ -119,6 +122,9 @@ const char *fs_read(int node) { return node >= 0 && node < FS_MAX_NODES && nodes
 const char *fs_name(int node) { return node >= 0 && node < FS_MAX_NODES && nodes[node].used ? nodes[node].name : ""; }
 int fs_parent(int node) { return node >= 0 && node < FS_MAX_NODES && nodes[node].used ? nodes[node].parent : 0; }
 int fs_cwd(void) { return cwd; }
+int fs_has_unsaved_changes(void) { return unsaved; }
+void fs_mark_saved(void) { unsaved = 0; }
+void fs_mark_unsaved(void) { unsaved = 1; }
 void fs_list(int node, void (*callback)(const char *, int))
 {
     if (!fs_is_dir(node)) return;
@@ -201,6 +207,6 @@ int fs_import(const uint8_t *data)
         for (unsigned int j = 0; j <= FS_NAME_MAX; ++j) nodes[i].name[j] = (char)r[4 + j];
         for (unsigned int j = 0; j <= FS_FILE_MAX; ++j) nodes[i].data[j] = (char)r[4 + FS_NAME_MAX + 1 + j];
     }
-    cwd = 0;
+    cwd = 0; unsaved = 1;
     return 0;
 }

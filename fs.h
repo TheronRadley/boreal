@@ -21,6 +21,11 @@ const char *fs_read(int node);
 const char *fs_name(int node);
 int fs_parent(int node);
 int fs_cwd(void);
+/* Conservative change flag: clean means no mutations since boot or the last
+   successful disk save/load, not proof that a disk backup exists. */
+int fs_has_unsaved_changes(void);
+void fs_mark_saved(void);
+void fs_mark_unsaved(void);
 void fs_list(int node, void (*callback)(const char *, int));
 /* Return the zero-based child node, or -1 for invalid input / end of list.
    Ordering follows node allocation and may change after filesystem mutations. */

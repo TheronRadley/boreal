@@ -55,6 +55,8 @@ enum disk_result disk_format(void)
 {
     enum disk_result result = probe();
     if (result != DISK_OK) return result;
+    /* Even a failed format can destroy the previous snapshot. */
+    fs_mark_unsaved();
     /* Invalidate the disk signature first, then both snapshots. The new
        signature is published last, after all preceding writes are flushed. */
     zero(sector, sizeof(sector));
@@ -105,11 +107,13 @@ enum disk_result disk_save(void)
     put32(sector + 8, generation); put32(sector + 12, FS_SNAPSHOT_SIZE);
     put32(sector + 16, checksum(snapshot, FS_SNAPSHOT_SIZE));
     if (ata_write(SLOT_START(target), sector) || ata_flush()) return DISK_IO_ERROR;
+    fs_mark_saved();
     return DISK_OK;
 }
 
-enum disk_result disk_load(void)
+enum disk_result disk_load(int discard_changes)
 {
+    if (!discard_changes && fs_has_unsaved_changes()) return DISK_UNSAVED;
     enum disk_result result = disk_status();
     if (result != DISK_OK) return result;
     uint32_t a = 0, b = 0;
@@ -117,8 +121,12 @@ enum disk_result disk_load(void)
     int preferred = va == 1 && vb == 1 ? (newer(b, a) ? 1 : 0) : (va == 1 ? 0 : (vb == 1 ? 1 : -1));
     if (preferred < 0) return va < 0 || vb < 0 ? DISK_IO_ERROR : DISK_NO_SNAPSHOT;
     uint32_t ignored;
-    if (read_slot((unsigned int)preferred, &ignored) == 1 && !fs_import(snapshot)) return DISK_OK;
+    if (read_slot((unsigned int)preferred, &ignored) == 1 && !fs_import(snapshot)) {
+        fs_mark_saved(); return DISK_OK;
+    }
     int other = preferred ^ 1;
-    if ((other == 0 ? va : vb) == 1 && read_slot((unsigned int)other, &ignored) == 1 && !fs_import(snapshot)) return DISK_OK;
+    if ((other == 0 ? va : vb) == 1 && read_slot((unsigned int)other, &ignored) == 1 && !fs_import(snapshot)) {
+        fs_mark_saved(); return DISK_OK;
+    }
     return DISK_IO_ERROR;
 }

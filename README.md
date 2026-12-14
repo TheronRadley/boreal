@@ -174,7 +174,7 @@ IDE master, destroying its partition/boot metadata and Boreal snapshots.
 There is no undo and no protection from choosing the wrong disk.
 
 ```text
-disk status             # inspect disk availability; never writes
+disk status             # inspect disk and RAM change status; never writes
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
 write notes/hello hello
@@ -182,9 +182,15 @@ disk save               # explicitly save the entire RAM filesystem
 ```
 
 After a restart the filesystem begins empty; run `disk load` to replace the RAM
-filesystem with the last valid saved snapshot. Unsaved changes are lost on
-reboot and are overwritten by `disk load`. Unformatted disks are never written
-by `disk save`. The disk format has two checksummed snapshot slots so an
+filesystem with the last valid saved snapshot. Boreal tracks RAM filesystem
+changes and refuses `disk load` when they are unsaved. Use `disk save` first,
+or explicitly run `disk load discard` to replace and lose those changes.
+`disk status` and the dashboard show the change flag. The flag is conservative:
+undoing a change does not clear it, and formatting marks RAM unsaved even if
+formatting fails. It clears only after a successful save or load (and starts
+clear at boot). A clear flag does **not** prove a disk backup exists, especially
+just after boot. Unsaved changes are still lost on reboot or halt; neither
+command prompts. Unformatted disks are never written by `disk save`. The disk format has two checksummed snapshot slots so an
 interrupted save can leave the previous valid snapshot available. This is an
 experimental best-effort recovery mechanism, not a guarantee against power
 loss or faulty storage. Back up anything important outside Boreal.
