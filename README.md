@@ -175,6 +175,7 @@ There is no undo and no protection from choosing the wrong disk.
 
 ```text
 disk status             # inspect disk and RAM change status; never writes
+disk verify             # read-only validation of both snapshot slots
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
 write notes/hello hello
@@ -189,11 +190,19 @@ or explicitly run `disk load discard` to replace and lose those changes.
 undoing a change does not clear it, and formatting marks RAM unsaved even if
 formatting fails. It clears only after a successful save or load (and starts
 clear at boot). A clear flag does **not** prove a disk backup exists, especially
-just after boot. Unsaved changes are still lost on reboot or halt; neither
-command prompts. Unformatted disks are never written by `disk save`. The disk format has two checksummed snapshot slots so an
-interrupted save can leave the previous valid snapshot available. This is an
-experimental best-effort recovery mechanism, not a guarantee against power
-loss or faulty storage. Back up anything important outside Boreal.
+just after boot. `reboot` and `halt` also refuse while RAM changes are unsaved;
+use `disk save` first or explicitly run `reboot discard` / `halt discard` to
+lose them. A VM reset, power loss, or host shutdown bypasses these protections.
+Unformatted disks are never written by `disk save`.
+
+The disk format has two checksummed snapshot slots so an interrupted save can
+leave the previous valid snapshot available. `disk verify` reads and validates
+both slots without loading, changing RAM files, or writing to disk. It reports
+valid generations, invalid or empty slots, and read errors; if a slot cannot be
+read, the newest slot cannot be determined. This check is not a backup and does
+not repair data or guarantee future disk reliability. Snapshot recovery is
+experimental and best-effort, not a guarantee against power loss or faulty
+storage. Back up anything important outside Boreal.
 
 The filesystem is bounded to 32 nodes including root, 31 characters per name,
 and 1023 bytes per file. Its on-disk format is Boreal-specific, not FAT or ext,

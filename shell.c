@@ -213,16 +213,40 @@ static void selftest(void)
     kfree(large);
     vga_puts(ok ? "Memory self-test passed.\n" : "Memory self-test failed.\n");
 }
+static void report_slots(const struct disk_report *report)
+{
+    for (unsigned int i = 0; i < 2; ++i) {
+        vga_puts("Slot "); console_u32(i); vga_puts(": ");
+        if (report->slots[i].state == DISK_SLOT_VALID) {
+            vga_puts("valid, generation "); console_u32(report->slots[i].generation); vga_putc('\n');
+        } else if (report->slots[i].state == DISK_SLOT_INVALID) vga_puts("invalid or empty\n");
+        else if (report->slots[i].state == DISK_SLOT_IO_ERROR) vga_puts("read error\n");
+        else vga_puts("not checked\n");
+    }
+    if (report->slots[0].state == DISK_SLOT_IO_ERROR || report->slots[1].state == DISK_SLOT_IO_ERROR)
+        vga_puts("Newest slot unknown due to read error.\n");
+    else if (report->newest < 0) vga_puts("No valid snapshot found.\n");
+    else { vga_puts("Newest valid slot: "); console_u32((uint32_t)report->newest); vga_putc('\n'); }
+}
 static void disk_command(const char *args)
 {
     enum disk_result result;
-    if (equal(args, "status")) result = disk_status();
+    struct disk_report report;
+    if (equal(args, "verify")) {
+        result = disk_verify(&report);
+        if (result == DISK_OK || report.slots[0].state != DISK_SLOT_UNKNOWN) {
+            report_slots(&report);
+            vga_puts("Read-only check; RAM filesystem was not changed.\n");
+            return;
+        }
+    } else if (equal(args, "status")) result = disk_status();
     else if (equal(args, "format erase")) result = disk_format();
     else if (equal(args, "save")) result = disk_save();
     else if (equal(args, "load")) result = disk_load(0);
     else if (equal(args, "load discard")) result = disk_load(1);
     else {
-        vga_puts("disk status | disk save | disk load [discard] | disk format erase\n"
+        vga_puts("disk status | disk verify | disk save | disk load [discard]\n"
+                 "disk format erase  (destructive)\n"
                  "WARNING: format destroys data on the primary IDE master.\n"
                  "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");
         return;
@@ -277,8 +301,15 @@ static void execute(char *line)
         skip_spaces(&p);
         if (*p) vga_puts("Usage: color <fg 0-15> <bg 0-15>\n"); else vga_set_color(fg, bg);
     } else if (equal(cmd, "banner")) banner();
-    else if (equal(cmd, "reboot")) { vga_puts("Rebooting...\n"); reboot(); }
-    else if (equal(cmd, "halt")) {
+    else if (equal(cmd, "reboot") || equal(cmd, "halt")) {
+        if (*args && !equal(args, "discard")) {
+            vga_puts("Usage: "); vga_puts(cmd); vga_puts(" [discard]\n"); return;
+        }
+        if (fs_has_unsaved_changes() && !equal(args, "discard")) {
+            vga_puts("Unsaved RAM changes. Use disk save or ");
+            vga_puts(cmd); vga_puts(" discard.\n"); return;
+        }
+        if (equal(cmd, "reboot")) { vga_puts("Rebooting...\n"); reboot(); }
         vga_puts("System halted.\n"); __asm__ volatile ("cli");
         for (;;) __asm__ volatile ("hlt");
     } else if (equal(cmd, "uptime")) {

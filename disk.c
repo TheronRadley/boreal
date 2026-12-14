@@ -83,6 +83,32 @@ static int read_slot(unsigned int slot, uint32_t *generation)
 /* Sequence arithmetic is valid while the two generations differ by < 2^31. */
 static int newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
 
+enum disk_result disk_verify(struct disk_report *report)
+{
+    if (!report) return DISK_IO_ERROR;
+    report->newest = -1;
+    for (unsigned int i = 0; i < 2; ++i) {
+        report->slots[i].state = DISK_SLOT_UNKNOWN;
+        report->slots[i].generation = 0;
+    }
+    enum disk_result result = disk_status();
+    if (result != DISK_OK) return result;
+    int error = 0;
+    for (unsigned int i = 0; i < 2; ++i) {
+        uint32_t generation = 0;
+        int valid = read_slot(i, &generation);
+        if (valid < 0) { report->slots[i].state = DISK_SLOT_IO_ERROR; error = 1; }
+        else if (valid == 0) report->slots[i].state = DISK_SLOT_INVALID;
+        else { report->slots[i].state = DISK_SLOT_VALID; report->slots[i].generation = generation; }
+    }
+    if (error) return DISK_IO_ERROR;
+    int a = report->slots[0].state == DISK_SLOT_VALID;
+    int b = report->slots[1].state == DISK_SLOT_VALID;
+    report->newest = a && b ? (newer(report->slots[1].generation, report->slots[0].generation) ? 1 : 0)
+                            : (a ? 0 : (b ? 1 : -1));
+    return DISK_OK;
+}
+
 enum disk_result disk_save(void)
 {
     enum disk_result result = disk_status();
