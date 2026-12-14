@@ -22,6 +22,16 @@ int main(void)
     assert(fs_write("/dest/existing", "protected") == 0);
     assert(fs_cd("/alpha/sub") == 0);
     int original_cwd = fs_cwd();
+    char path[FS_PATH_MAX];
+    assert(fs_get_path(0, path, sizeof(path)) == 0 && !strcmp(path, "/"));
+    assert(fs_get_path(original_cwd, path, sizeof(path)) == 0 && !strcmp(path, "/alpha/sub"));
+    assert(fs_get_path(fs_resolve("file"), path, sizeof(path)) == 0 && !strcmp(path, "/alpha/sub/file"));
+    strcpy(path, "unchanged");
+    assert(fs_get_path(original_cwd, path, 10) < 0 && !strcmp(path, "unchanged"));
+    assert(fs_get_path(-1, path, sizeof(path)) < 0 && !strcmp(path, "unchanged"));
+    assert(fs_get_path(FS_MAX_NODES, path, sizeof(path)) < 0);
+    assert(fs_get_path(0, NULL, 2) < 0 && fs_get_path(0, path, 1) < 0);
+    assert(fs_get_path(0, path, 2) == 0 && !strcmp(path, "/"));
     fs_mark_saved(); fs_export(before);
     assert(fs_copy(NULL, "/x") < 0);
     assert(fs_copy("file", NULL) < 0);
@@ -50,6 +60,7 @@ int main(void)
     assert(fs_move("/alpha", "/dest/moved") == 0);
     assert(fs_cwd() == original_cwd && fs_resolve("/alpha") < 0);
     assert(fs_resolve("/dest/moved/sub") == original_cwd);
+    assert(fs_get_path(original_cwd, path, sizeof(path)) == 0 && !strcmp(path, "/dest/moved/sub"));
     assert(!strcmp(fs_read(fs_resolve("file")), "original\ntext"));
     assert(fs_move("file", "renamed") == 0);
     assert(fs_resolve("file") < 0);
@@ -73,5 +84,19 @@ int main(void)
     assert(fs_has_unsaved_changes() && fs_resolve("/f00") < 0);
     assert(!strcmp(fs_read(fs_resolve("/renamed")), "full"));
     fs_export(after); assert(fs_snapshot_valid(after));
+    /* Deepest permitted path is built without truncation or buffer writes on failure. */
+    fs_init();
+    char component[FS_NAME_MAX + 1];
+    memset(component, 'x', FS_NAME_MAX); component[FS_NAME_MAX] = 0;
+    for (int i = 0; i < FS_MAX_NODES - 1; ++i) {
+        assert(fs_mkdir(component) > 0);
+        assert(fs_cd(component) == 0);
+    }
+    assert(fs_get_path(fs_cwd(), path, sizeof(path)) == 0);
+    size_t full_length = strlen(path);
+    assert(full_length == (FS_MAX_NODES - 1) * (FS_NAME_MAX + 1));
+    char exact[FS_PATH_MAX]; memset(exact, 'z', sizeof(exact));
+    assert(fs_get_path(fs_cwd(), exact, full_length) < 0 && exact[0] == 'z');
+    assert(fs_get_path(fs_cwd(), exact, full_length + 1) == 0 && !strcmp(path, exact));
     puts("filesystem copy and move tests passed");
 }

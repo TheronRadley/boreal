@@ -41,6 +41,8 @@ test:
 	./tests/fs_test
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/fs_ops_test.c fs.c -o tests/fs_ops_test
 	./tests/fs_ops_test
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/browser_test.c browser.c fs.c -o tests/browser_test
+	./tests/browser_test
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/disk_test.c disk.c fs.c -o tests/disk_test
 	./tests/disk_test
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/elf_test.c elf.c -o tests/elf_test
@@ -49,7 +51,7 @@ test:
 	./tests/edit_buffer_test
 
 clean:
-	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/fs_test tests/fs_ops_test tests/disk_test tests/elf_test tests/edit_buffer_test
+	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/fs_test tests/fs_ops_test tests/browser_test tests/disk_test tests/elf_test tests/edit_buffer_test
 	rm -rf iso
 
 -include $(C_SOURCES:.c=.d)

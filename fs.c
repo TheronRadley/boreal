@@ -155,6 +155,29 @@ const char *fs_read(int node) { return node >= 0 && node < FS_MAX_NODES && nodes
 const char *fs_name(int node) { return node >= 0 && node < FS_MAX_NODES && nodes[node].used ? nodes[node].name : ""; }
 int fs_parent(int node) { return node >= 0 && node < FS_MAX_NODES && nodes[node].used ? nodes[node].parent : 0; }
 int fs_cwd(void) { return cwd; }
+int fs_get_path(int node, char *out, size_t capacity)
+{
+    if (!out || node < 0 || node >= FS_MAX_NODES || !nodes[node].used) return -1;
+    int parts[FS_MAX_NODES];
+    size_t count = 0, needed = 2; /* Leading slash and terminator. */
+    while (node) {
+        if (node < 0 || node >= FS_MAX_NODES || !nodes[node].used || count >= FS_MAX_NODES - 1) return -1;
+        parts[count++] = node;
+        needed += length(nodes[node].name);
+        node = nodes[node].parent;
+    }
+    if (count > 1) needed += count - 1;
+    if (capacity < needed) return -1;
+    size_t pos = 0;
+    out[pos++] = '/';
+    while (count) {
+        const char *name = nodes[parts[--count]].name;
+        while (*name) out[pos++] = *name++;
+        if (count) out[pos++] = '/';
+    }
+    out[pos] = '\0';
+    return 0;
+}
 int fs_has_unsaved_changes(void) { return unsaved; }
 void fs_mark_saved(void) { unsaved = 0; }
 void fs_mark_unsaved(void) { unsaved = 1; }

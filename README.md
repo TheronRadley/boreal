@@ -43,18 +43,29 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
-Use `files`, or select **Browse files** in the dashboard, to open the read-only
-VGA file browser in the shell's current directory. Up/Down selects an item;
-Enter opens a directory or a scrollable text viewer. Backspace or Left goes to
-the parent directory, and Escape returns to the shell. In the viewer use
-Up/Down to scroll and Escape or Backspace to return to the browser. The browser
-does not change the shell's working directory or modify files. It shows the RAM
-filesystem, not an automatic disk view; file contents are displayed as text
-with non-printable bytes replaced by dots. Use shell commands to edit or save.
+Use `files`, or select **Browse files** in the dashboard, to open the boxed
+VGA RAM file manager in the shell's current directory. Up/Down selects an item;
+Enter opens a directory or a scrollable read-only viewer. Backspace or Left
+goes to the parent directory, and Escape returns to the shell. In the viewer,
+Up/Down scrolls and Escape or Backspace returns to the browser. File contents
+are displayed as text; non-printable bytes are shown as dots.
+
+The browser can also manage RAM files using these keys:
+
+- **E** edits the selected file in the full-screen editor.
+- **N** names a new file and opens the editor. No file is created until Ctrl-S.
+- **M** creates a directory; **R** renames the selected entry.
+- **D** asks for confirmation before deleting a file or empty directory.
+
+Enter accepts a name and Escape cancels the name prompt. New names can contain
+spaces, but not slashes or leading/trailing spaces; they are limited to 31
+characters. Existing names are never overwritten by creation or rename. These
+actions modify **RAM only** and do not change the shell's working directory.
+Use `disk save` separately to persist changes on a dedicated formatted disk.
 
 ```text
 dashboard               open the text-mode system panel
-files                   browse RAM files in a read-only VGA interface
+files                   browse and manage RAM files in VGA text mode
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 selftest                basic frame and kernel heap tests

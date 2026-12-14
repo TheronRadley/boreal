@@ -12,3 +12,5 @@ boreal.iso
 /tests/edit_buffer_test
 
 /tests/fs_ops_test
+
+/tests/browser_test

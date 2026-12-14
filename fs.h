@@ -5,6 +5,7 @@
 #define FS_MAX_NODES 32
 #define FS_NAME_MAX 31
 #define FS_FILE_MAX 1023
+#define FS_PATH_MAX (FS_MAX_NODES * (FS_NAME_MAX + 1) + 1)
 #define FS_SNAPSHOT_RECORD (4u + FS_NAME_MAX + 1u + FS_FILE_MAX + 1u)
 #define FS_SNAPSHOT_SIZE (FS_MAX_NODES * FS_SNAPSHOT_RECORD)
 
@@ -24,6 +25,8 @@ const char *fs_read(int node);
 const char *fs_name(int node);
 int fs_parent(int node);
 int fs_cwd(void);
+/* Absolute path for a live node. Failure leaves the output untouched. */
+int fs_get_path(int node, char *out, size_t capacity);
 /* Conservative change flag: clean means no mutations since boot or the last
    successful disk save/load, not proof that a disk backup exists. */
 int fs_has_unsaved_changes(void);

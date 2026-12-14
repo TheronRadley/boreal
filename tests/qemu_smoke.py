@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         matching_rows = [r for r in range(25) if data[r*160:r*160+160:2].decode("ascii", "replace").rstrip() == "glacier"]
         assert matching_rows and data[matching_rows[0] * 160 + 1] == 0x0B, "theme not applied"
         type_line("color 7 0")
-        stage = "read-only file browser"
+        stage = "VGA file manager"
         type_line("mkdir vault")
         type_line("touch vault/note")
         type_line("mkdir vault/empty")
@@ -134,6 +134,9 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("FILE BROWSER"))
         wait_for(lambda: contains("vault"))
         assert screen_data()[(2 * 80) * 2] == 0xC9, "browser border missing"
+        # Nonempty directories cannot be deleted even after confirmation.
+        key("d"); wait_for(lambda: contains("Delete selected entry from RAM?")); key("y")
+        wait_for(lambda: contains("Cannot delete current or nonempty directory."))
         key("ret")
         wait_for(lambda: contains("/vault"))
         wait_for(lambda: contains("topmarker"))
@@ -147,6 +150,47 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: not contains("lastmarker"))
         key("esc")
         wait_for(lambda: contains("FILE BROWSER"))
+        # Edit an existing file and verify a later discarded edit is ignored.
+        key("e"); wait_for(lambda: contains("TEXT EDITOR"))
+        key("x"); key("ctrl-s"); wait_for(lambda: contains("Saved in RAM")); key("ctrl-q")
+        wait_for(lambda: contains("FILE BROWSER")); wait_for(lambda: contains("xtopmarker"))
+        key("e"); wait_for(lambda: contains("TEXT EDITOR")); key("y"); key("ctrl-q")
+        wait_for(lambda: contains("Discard unsaved changes?")); key("y")
+        wait_for(lambda: contains("FILE BROWSER")); wait_for(lambda: contains("xtopmarker"))
+        assert "yxtopmarker" not in screen(), "discarded editor changes persisted"
+        # Reject invalid and existing names without changing the filesystem.
+        key("n"); wait_for(lambda: contains("New file:")); key("ret")
+        wait_for(lambda: contains("Invalid name")); key("slash")
+        wait_for(lambda: contains("No slash in a name")); key("esc")
+        wait_for(lambda: contains("Cancelled."))
+        key("n"); wait_for(lambda: contains("New file:")); type_line("note")
+        wait_for(lambda: contains("Name already exists; no changes made."))
+        key("n"); wait_for(lambda: contains("New file:")); type_line("ghost")
+        wait_for(lambda: contains("TEXT EDITOR")); key("ctrl-q")
+        wait_for(lambda: contains("No file created."))
+        # Create, rename, cancel deletion, and delete a new file.
+        key("n"); wait_for(lambda: contains("New file:")); type_line("draft")
+        wait_for(lambda: contains("TEXT EDITOR"))
+        for char in "fresh": key(char)
+        key("ctrl-s"); wait_for(lambda: contains("Saved in RAM")); key("ctrl-q")
+        wait_for(lambda: contains("File saved in RAM; use disk save."))
+        wait_for(lambda: contains("fresh"))
+        key("r"); wait_for(lambda: contains("Rename to:")); type_line("note")
+        wait_for(lambda: contains("Cannot rename; destination may already exist."))
+        key("r"); wait_for(lambda: contains("Rename to:")); type_line("draft two")
+        wait_for(lambda: contains("Renamed in RAM; use disk save."))
+        wait_for(lambda: contains("draft two"))
+        key("d"); wait_for(lambda: contains("Delete selected entry from RAM?")); key("n")
+        wait_for(lambda: contains("Delete cancelled.")); wait_for(lambda: contains("draft two"))
+        # Create and delete a directory, then delete the renamed file.
+        key("m"); wait_for(lambda: contains("New directory:")); type_line("staging")
+        wait_for(lambda: contains("Directory created in RAM; use disk save."))
+        key("d"); wait_for(lambda: contains("Delete selected entry from RAM?")); key("y")
+        wait_for(lambda: contains("Deleted in RAM; use disk save."))
+        key("d"); wait_for(lambda: contains("Delete selected entry from RAM?")); key("y")
+        wait_for(lambda: contains("Deleted in RAM; use disk save."))
+        wait_for(lambda: not contains("draft two"))
+        key("up")
         key("down"); key("ret")
         wait_for(lambda: contains("(empty directory)"))
         key("backspace")
@@ -167,6 +211,10 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains_line("/vault"))
         type_line("cat note")
         wait_for(lambda: contains_line("lastmarker"))
+        type_line("cat ghost")
+        wait_for(lambda: contains("File not found."))
+        type_line("cat draft two")
+        wait_for(lambda: screen().count("File not found.") >= 2)
         type_line("cd /")
         type_line("rm vault/note")
         type_line("rm vault/empty")
@@ -296,6 +344,15 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("Usage: mv <source> <destination>"))
         type_line("cat archive/copied")
         wait_for(lambda: screen().count("hello") >= 2)
+        stage = "browser-created file"
+        type_line("files")
+        wait_for(lambda: contains("FILE BROWSER"))
+        key("n"); wait_for(lambda: contains("New file:")); type_line("guinote")
+        wait_for(lambda: contains("TEXT EDITOR"))
+        for char in "guicontent": key(char)
+        key("ctrl-s"); wait_for(lambda: contains("Saved in RAM")); key("ctrl-q")
+        wait_for(lambda: contains("File saved in RAM; use disk save.")); key("esc")
+        type_line("cat guinote"); wait_for(lambda: contains_line("guicontent"))
         stage = "editor"
         type_line("edit note")
         wait_for(lambda: contains("Enter replacement text"))
@@ -455,6 +512,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains_line("second"))
             type_line("cat /docs/archive/copied")
             wait_for(lambda: contains_line("hello"))
+            type_line("cat /docs/guinote")
+            wait_for(lambda: contains_line("guicontent"))
         stage = "explicit shutdown and restart"
         type_line("write /volatile temp")
         type_line("clear")
