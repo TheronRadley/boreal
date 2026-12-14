@@ -1,10 +1,23 @@
 #ifndef BOREAL_DISK_H
 #define BOREAL_DISK_H
+#include <stdint.h>
 /* All operations target only the legacy primary IDE master. Formatting is
    destructive. Saving/loading uses explicit user commands, never boot-time. */
-enum disk_result { DISK_OK, DISK_NO_DEVICE, DISK_UNFORMATTED, DISK_NO_SNAPSHOT, DISK_IO_ERROR };
+enum disk_result { DISK_OK, DISK_NO_DEVICE, DISK_UNFORMATTED, DISK_NO_SNAPSHOT, DISK_IO_ERROR, DISK_UNSAVED };
+enum disk_slot_state { DISK_SLOT_UNKNOWN, DISK_SLOT_INVALID, DISK_SLOT_VALID, DISK_SLOT_IO_ERROR };
+struct disk_slot_info { enum disk_slot_state state; uint32_t generation; };
+struct disk_report {
+    struct disk_slot_info slots[2];
+    /* -1 if no valid slot or if a read error makes ordering uncertain. */
+    int newest;
+};
 enum disk_result disk_status(void);
+/* Read-only: validates both slot payloads. It does not load or repair them. */
+enum disk_result disk_verify(struct disk_report *report);
 enum disk_result disk_format(void);
 enum disk_result disk_save(void);
-enum disk_result disk_load(void);
+/* With discard_changes == 0, refuse to replace a modified RAM filesystem. */
+enum disk_result disk_load(int discard_changes);
+/* Load exactly slot 0 or 1; never fall back to the other slot. */
+enum disk_result disk_load_slot(unsigned int slot, int discard_changes);
 #endif

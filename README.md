@@ -43,18 +43,29 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
-Use `files`, or select **Browse files** in the dashboard, to open the read-only
-VGA file browser in the shell's current directory. Up/Down selects an item;
-Enter opens a directory or a scrollable text viewer. Backspace or Left goes to
-the parent directory, and Escape returns to the shell. In the viewer use
-Up/Down to scroll and Escape or Backspace to return to the browser. The browser
-does not change the shell's working directory or modify files. It shows the RAM
-filesystem, not an automatic disk view; file contents are displayed as text
-with non-printable bytes replaced by dots. Use shell commands to edit or save.
+Use `files`, or select **Browse files** in the dashboard, to open the boxed
+VGA RAM file manager in the shell's current directory. Up/Down selects an item;
+Enter opens a directory or a scrollable read-only viewer. Backspace or Left
+goes to the parent directory, and Escape returns to the shell. In the viewer,
+Up/Down scrolls and Escape or Backspace returns to the browser. File contents
+are displayed as text; non-printable bytes are shown as dots.
+
+The browser can also manage RAM files using these keys:
+
+- **E** edits the selected file in the full-screen editor.
+- **N** names a new file and opens the editor. No file is created until Ctrl-S.
+- **M** creates a directory; **R** renames the selected entry.
+- **D** asks for confirmation before deleting a file or empty directory.
+
+Enter accepts a name and Escape cancels the name prompt. New names can contain
+spaces, but not slashes or leading/trailing spaces; they are limited to 31
+characters. Existing names are never overwritten by creation or rename. These
+actions modify **RAM only** and do not change the shell's working directory.
+Use `disk save` separately to persist changes on a dedicated formatted disk.
 
 ```text
 dashboard               open the text-mode system panel
-files                   browse RAM files in a read-only VGA interface
+files                   browse and manage RAM files in VGA text mode
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 selftest                basic frame and kernel heap tests
@@ -69,6 +80,8 @@ cd notes                change directory
 pwd                     print current directory
 write hello Hello world  create or replace a text file
 cat hello               read it
+cp hello hello-copy      copy a text file without overwriting
+mv hello-copy backup    rename or move a file or directory
 edit hello              replace it with multiple lines (line editor)
 vedit hello             open a file in the full-screen VGA editor
 ls                       list the current directory
@@ -88,6 +101,11 @@ available for line-by-line replacement.
 In `edit`, enter replacement lines and finish with a line containing just `.`;
 use `/cancel` on its own line to discard the replacement. `touch` creates an
 empty file. Paths may be relative or absolute and support `.` and `..`.
+`cp <source> <destination>` copies files only; `mv <source> <destination>`
+renames or moves a file or an entire directory tree. The destination is the
+full new path, must not already exist, and must not end in a slash. Neither
+command overwrites another node; `mv` refuses moves into a directory's own
+subtree. These two commands currently accept paths without spaces only.
 
 ### Experimental user programs
 
@@ -174,7 +192,9 @@ IDE master, destroying its partition/boot metadata and Boreal snapshots.
 There is no undo and no protection from choosing the wrong disk.
 
 ```text
-disk status             # inspect disk availability; never writes
+disk status             # inspect disk and RAM change status; never writes
+disk verify             # read-only validation of both snapshot slots
+disk load 0             # explicitly load valid slot 0 into RAM
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
 write notes/hello hello
@@ -182,12 +202,40 @@ disk save               # explicitly save the entire RAM filesystem
 ```
 
 After a restart the filesystem begins empty; run `disk load` to replace the RAM
-filesystem with the last valid saved snapshot. Unsaved changes are lost on
-reboot and are overwritten by `disk load`. Unformatted disks are never written
-by `disk save`. The disk format has two checksummed snapshot slots so an
-interrupted save can leave the previous valid snapshot available. This is an
-experimental best-effort recovery mechanism, not a guarantee against power
-loss or faulty storage. Back up anything important outside Boreal.
+filesystem with the last valid saved snapshot. Boreal tracks RAM filesystem
+changes and refuses `disk load` when they are unsaved. Use `disk save` first,
+or explicitly run `disk load discard` to replace and lose those changes.
+`disk status` and the dashboard show the change flag. The flag is conservative:
+undoing a change does not clear it, and formatting marks RAM unsaved even if
+formatting fails. It clears only after a successful save or load (and starts
+clear at boot). A clear flag does **not** prove a disk backup exists, especially
+just after boot. `reboot` and `halt` also refuse while RAM changes are unsaved;
+use `disk save` first or explicitly run `reboot discard` / `halt discard` to
+lose them. A VM reset, power loss, or host shutdown bypasses these protections.
+Unformatted disks are never written by `disk save`.
+
+The disk format has two checksummed snapshot slots so an interrupted save can
+leave the previous valid snapshot available. On save, Boreal reads back the
+invalidated slot header, byte-checks the flushed payload before committing it,
+and validates the published snapshot again before clearing the unsaved flag.
+A failed verification reports an I/O error and leaves RAM marked unsaved; the
+disk may still contain a valid new snapshot if the failure occurred after the
+commit. Read-back depends on the device reporting data and flushes honestly and
+does not guarantee survival of power loss or hardware failure. `disk verify` reads and validates
+both slots without loading, changing RAM files, or writing to disk. It reports
+valid generations, invalid or empty slots, and read errors; if a slot cannot be
+read, the newest slot cannot be determined. This check is not a backup and does
+not repair data or guarantee future disk reliability. To recover a specific
+version, inspect `disk verify` and run `disk load 0` or `disk load 1`; these
+validate that exact slot and never fall back to the other one. If RAM has
+unsaved changes, save first or explicitly use `disk load 0 discard` (or
+`disk load 1 discard`). Loading never writes to disk. After loading an older
+slot, a normal `disk load` or restart followed by `disk load` still selects
+the newest valid slot; explicitly `disk save` the recovered contents if you
+want them to become the newest snapshot. Only two slots are retained and later
+saves overwrite the older slot. Snapshot recovery is
+experimental and best-effort, not a guarantee against power loss or faulty
+storage. Back up anything important outside Boreal.
 
 The filesystem is bounded to 32 nodes including root, 31 characters per name,
 and 1023 bytes per file. Its on-disk format is Boreal-specific, not FAT or ext,

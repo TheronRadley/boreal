@@ -3,12 +3,13 @@
 #include "vga.h"
 #include "memory.h"
 #include "timer.h"
+#include "fs.h"
 #include <stddef.h>
 #include <stdint.h>
 
 /* The original terminal, including its cursor and per-cell colors, is restored
    when the full-screen interface closes. The dashboard never executes a disk
-   write: even the storage entry only runs `disk status`. */
+   write: storage entries only inspect or verify the disk. */
 static struct vga_snapshot saved_screen;
 struct item { const char *label, *description, *command; };
 static const struct item items[] = {
@@ -16,9 +17,10 @@ static const struct item items[] = {
     {"About Boreal",      "Learn about this system",        "about"},
     {"Memory",            "Inspect managed physical RAM",   "mem"},
     {"Uptime",            "Show time since boot",            "uptime"},
-    {"Browse files",      "Explore RAM files (read only)",   "files"},
+    {"Browse files",      "Manage files in RAM",   "files"},
     {"Current directory", "Print the current path",         "pwd"},
-    {"Disk status",       "Check IDE disk (read only)", "disk status"},
+    {"Disk status",       "Check IDE disk (read only)",      "disk status"},
+    {"Verify snapshots",  "Check saved slots (read only)",   "disk verify"},
     {"Kernel log",        "View messages from boot",        "dmesg"},
     {"Boreal banner",     "Print the text logo",            "banner"},
     {"Clear terminal",    "Clear the terminal display",     "clear"}
@@ -110,7 +112,8 @@ static void draw(unsigned int selected, int settings_focus, unsigned int theme, 
     draw_number(59, 9, timer_ticks() / TIMER_HZ);
     draw_text(70, 9, "sec", 3, VGA_WHITE, VGA_BLACK);
     draw_text(41, 10, "Storage", 17, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_text(59, 10, "Manual save", 19, VGA_WHITE, VGA_BLACK);
+    draw_text(59, 10, fs_has_unsaved_changes() ? "Unsaved changes" : "No RAM changes", 19,
+              fs_has_unsaved_changes() ? VGA_LIGHT_BROWN : VGA_WHITE, VGA_BLACK);
     draw_text(41, 13, "APPEARANCE", 20, VGA_LIGHT_BROWN, VGA_BLACK);
     draw_text(41, 15, "Terminal theme", 18, VGA_LIGHT_GREY, VGA_BLACK);
     uint8_t bg = settings_focus ? VGA_BLUE : VGA_BLACK;

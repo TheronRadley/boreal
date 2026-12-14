@@ -1,6 +1,7 @@
 #include "browser.h"
 #include "fs.h"
 #include "keyboard.h"
+#include "editor.h"
 #include "vga.h"
 #include <stddef.h>
 
@@ -55,17 +56,12 @@ static void header(const char *title)
 /* Draw only the tail of deep paths; all filesystem names remain bounded. */
 static void path(int node, unsigned int x, unsigned int y, unsigned int width)
 {
-    int parts[FS_MAX_NODES];
-    char result[FS_MAX_NODES * (FS_NAME_MAX + 1) + 1];
-    unsigned int count = 0, n = 0;
-    while (node && count < FS_MAX_NODES) { parts[count++] = node; node = fs_parent(node); }
-    result[n++] = '/';
-    while (count) {
-        const char *name = fs_name(parts[--count]);
-        while (*name) result[n++] = *name++;
-        if (count) result[n++] = '/';
+    char result[FS_PATH_MAX];
+    if (fs_get_path(node, result, sizeof(result)) < 0) {
+        text(x, y, "(invalid path)", width, VGA_LIGHT_RED, VGA_BLACK); return;
     }
-    result[n] = 0;
+    unsigned int n = 0;
+    while (result[n]) ++n;
     if (n > width) {
         text(x, y, "...", 3, VGA_LIGHT_CYAN, VGA_BLACK);
         text(x + 3, y, result + n - (width - 3), width - 3, VGA_LIGHT_CYAN, VGA_BLACK);
@@ -94,7 +90,8 @@ static unsigned int child_count(int dir)
     while (fs_child_at(dir, count) >= 0) ++count;
     return count;
 }
-static void draw_browser(int dir, unsigned int selected, unsigned int top, unsigned int count)
+static void draw_browser(int dir, unsigned int selected, unsigned int top, unsigned int count,
+                         const char *status)
 {
     header("FILE BROWSER");
     box(0, 2, 38, 21); box(39, 2, 41, 21);
@@ -111,7 +108,7 @@ static void draw_browser(int dir, unsigned int selected, unsigned int top, unsig
         text(5, 5 + i, fs_is_dir(node) ? "[D]" : "[F]", 3, VGA_LIGHT_BROWN, bg);
         text(9, 5 + i, fs_name(node), 26, VGA_WHITE, bg);
     }
-    text(3, 21, "RAM only; disk save is manual", 32, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(3, 21, "BACKSPACE / LEFT   parent", 32, VGA_LIGHT_BROWN, VGA_BLACK);
     if (count) {
         int node = fs_child_at(dir, selected);
         text(42, 4, fs_is_dir(node) ? "DIRECTORY" : "TEXT FILE", 34, VGA_LIGHT_BROWN, VGA_BLACK);
@@ -122,13 +119,13 @@ static void draw_browser(int dir, unsigned int selected, unsigned int top, unsig
             text(42, 8, "PREVIEW", 35, VGA_LIGHT_CYAN, VGA_BLACK);
             if (!*contents) text(42, 10, "(empty file)", 35, VGA_DARK_GREY, VGA_BLACK);
             else file_text(contents, 0, 42, 10, 35, 9);
-            text(42, 21, "Enter to read / scroll", 35, VGA_LIGHT_GREY, VGA_BLACK);
+            text(42, 21, "Enter read   E edit", 35, VGA_LIGHT_GREY, VGA_BLACK);
         }
     } else text(42, 5, "No item selected", 35, VGA_DARK_GREY, VGA_BLACK);
-    text(2, 24, "UP/DOWN Select", 18, VGA_WHITE, VGA_BLUE);
-    text(22, 24, "ENTER Open", 14, VGA_WHITE, VGA_BLUE);
-    text(42, 24, "BACKSPACE Parent", 18, VGA_WHITE, VGA_BLUE);
-    text(66, 24, "ESC Return", 12, VGA_WHITE, VGA_BLUE);
+    text(2, 23, status ? status : "RAM only; use disk save for persistence.", 76,
+         VGA_LIGHT_BROWN, VGA_BLACK);
+    text(1, 24, "Arrows Move  Enter Open  E Edit  N New  M Dir  R Rename  D Delete  Esc Exit",
+         78, VGA_WHITE, VGA_BLUE);
 }
 static void view_file(int node)
 {
@@ -149,17 +146,87 @@ static void view_file(int node)
         if (key == KEY_DOWN && offset + VIEW_ROWS < rows) ++offset;
     }
 }
+/* Input is a single component, not a path. Existing names may contain spaces;
+   reject ambiguous leading/trailing spaces for new names. */
+static int ask_name(const char *label, char *name)
+{
+    unsigned int len = 0;
+    const char *error = 0;
+    name[0] = '\0';
+    for (;;) {
+        fill(0, 23, VGA_WIDTH, 1, VGA_LIGHT_GREY, VGA_BLACK);
+        fill(0, 24, VGA_WIDTH, 1, VGA_WHITE, VGA_BLUE);
+        text(2, 23, label, 16, VGA_LIGHT_CYAN, VGA_BLACK);
+        text(19, 23, name, FS_NAME_MAX, VGA_WHITE, VGA_BLACK);
+        vga_draw_cell(19 + len, 23, ' ', VGA_BLACK, VGA_LIGHT_CYAN);
+        if (error) text(53, 23, error, 26, VGA_LIGHT_RED, VGA_BLACK);
+        text(2, 24, "ENTER Confirm  ESC Cancel  BACKSPACE Erase  Max 31 characters", 76,
+             VGA_WHITE, VGA_BLUE);
+        char key = keyboard_getchar();
+        if (key == KEY_ESCAPE) return 0;
+        if (key == '\n') {
+            if (!len || name[0] == ' ' || name[len - 1] == ' ' ||
+                (len == 1 && name[0] == '.') ||
+                (len == 2 && name[0] == '.' && name[1] == '.')) {
+                error = "Invalid name"; continue;
+            }
+            return 1;
+        }
+        if (key == '\b') { if (len) name[--len] = '\0'; error = 0; }
+        else if (key == '/') error = "No slash in a name";
+        else if (key >= ' ' && key <= '~') {
+            if (len == FS_NAME_MAX) error = "Name is full";
+            else { name[len++] = key; name[len] = '\0'; error = 0; }
+        }
+    }
+}
+static int confirm_delete(void)
+{
+    fill(0, 23, VGA_WIDTH, 1, VGA_LIGHT_GREY, VGA_BLACK);
+    text(2, 23, "Delete selected entry from RAM? Y / N", 76, VGA_LIGHT_RED, VGA_BLACK);
+    for (;;) {
+        char key = keyboard_getchar();
+        if (key == 'y' || key == 'Y') return 1;
+        if (key == 'n' || key == 'N' || key == KEY_ESCAPE) return 0;
+    }
+}
+static int child_path(int dir, const char *name, char *out, size_t capacity)
+{
+    if (fs_get_path(dir, out, capacity) < 0) return -1;
+    size_t len = 0, extra = 0;
+    while (out[len]) ++len;
+    while (name[extra]) ++extra;
+    size_t slash = len > 1 ? 1u : 0u;
+    if (len + slash + extra + 1 > capacity) return -1;
+    if (slash) out[len++] = '/';
+    for (size_t i = 0; i <= extra; ++i) out[len + i] = name[i];
+    return 0;
+}
+static void select_node(int dir, int node, unsigned int *selected)
+{
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        int child = fs_child_at(dir, i);
+        if (child < 0) break;
+        if (child == node) { *selected = i; break; }
+    }
+}
 void browser_run(void)
 {
     int dir = fs_cwd();
     unsigned int selected = 0, top = 0;
+    const char *status = 0;
+    char source[FS_PATH_MAX], target[FS_PATH_MAX], name[FS_NAME_MAX + 1];
     vga_capture(&saved_screen);
     vga_cursor_visible(0);
     for (;;) {
         unsigned int count = child_count(dir);
-        draw_browser(dir, selected, top, count);
+        if (selected >= count) selected = count ? count - 1 : 0;
+        if (selected < top) top = selected;
+        if (selected >= top + LIST_ROWS) top = selected - LIST_ROWS + 1;
+        draw_browser(dir, selected, top, count, status);
         char key = keyboard_getchar();
         if (key == KEY_ESCAPE) break;
+        status = 0;
         if (key == KEY_UP && selected) --selected;
         else if (key == KEY_DOWN && selected + 1 < count) ++selected;
         else if (key == '\b' || key == KEY_LEFT) {
@@ -168,9 +235,40 @@ void browser_run(void)
             int node = fs_child_at(dir, selected);
             if (fs_is_dir(node)) { dir = node; selected = top = 0; }
             else if (key == '\n') view_file(node);
+        } else if ((key == 'e' || key == 'E') && count) {
+            int node = fs_child_at(dir, selected);
+            if (fs_is_dir(node)) status = "Select a file to edit.";
+            else if (fs_get_path(node, source, sizeof(source)) < 0) status = "Cannot resolve path.";
+            else { editor_run(source); vga_cursor_visible(0); }
+        } else if (key == 'n' || key == 'N' || key == 'm' || key == 'M') {
+            int file = key == 'n' || key == 'N';
+            if (!ask_name(file ? "New file:" : "New directory:", name)) status = "Cancelled.";
+            else if (child_path(dir, name, target, sizeof(target)) < 0) status = "Path too long.";
+            else if (fs_resolve(target) >= 0) status = "Name already exists; no changes made.";
+            else if (file) {
+                editor_run(target); vga_cursor_visible(0);
+                int node = fs_resolve(target);
+                if (node >= 0) { select_node(dir, node, &selected); status = "File saved in RAM; use disk save."; }
+                else status = "No file created.";
+            } else {
+                int node = fs_mkdir(target);
+                if (node < 0) status = "Cannot create directory (filesystem full or invalid).";
+                else { select_node(dir, node, &selected); status = "Directory created in RAM; use disk save."; }
+            }
+        } else if ((key == 'r' || key == 'R') && count) {
+            int node = fs_child_at(dir, selected);
+            if (fs_get_path(node, source, sizeof(source)) < 0) status = "Cannot resolve path.";
+            else if (!ask_name("Rename to:", name)) status = "Cancelled.";
+            else if (child_path(dir, name, target, sizeof(target)) < 0) status = "Path too long.";
+            else if (fs_move(source, target) < 0) status = "Cannot rename; destination may already exist.";
+            else status = "Renamed in RAM; use disk save.";
+        } else if ((key == 'd' || key == 'D') && count) {
+            int node = fs_child_at(dir, selected);
+            if (fs_get_path(node, source, sizeof(source)) < 0) status = "Cannot resolve path.";
+            else if (!confirm_delete()) status = "Delete cancelled.";
+            else if (fs_remove(source) < 0) status = "Cannot delete current or nonempty directory.";
+            else status = "Deleted in RAM; use disk save.";
         }
-        if (selected < top) top = selected;
-        if (selected >= top + LIST_ROWS) top = selected - LIST_ROWS + 1;
     }
     vga_restore(&saved_screen);
     vga_cursor_visible(1);

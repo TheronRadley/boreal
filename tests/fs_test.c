@@ -11,11 +11,19 @@ static void entry(const char *name, int dir)
 int main(void)
 {
     fs_init();
-    assert(fs_resolve("/") == 0);
-    assert(fs_mkdir("/notes") > 0);
+    assert(fs_resolve("/") == 0 && !fs_has_unsaved_changes());
+    assert(fs_mkdir("/notes") > 0 && fs_has_unsaved_changes());
+    fs_mark_saved();
+    assert(fs_mkdir("/notes") < 0 && !fs_has_unsaved_changes());
+    assert(fs_touch("/notes/a") > 0 && fs_has_unsaved_changes());
+    fs_mark_saved();
+    assert(fs_touch("/notes/a") > 0 && !fs_has_unsaved_changes());
+    assert(fs_write("/notes/a", "") == 0 && !fs_has_unsaved_changes());
+    assert(fs_write("/notes/a", "hello") == 0 && fs_has_unsaved_changes());
+    fs_mark_saved();
+    assert(fs_write("/notes/a", "hello") == 0 && !fs_has_unsaved_changes());
+    assert(fs_remove("/notes") < 0 && !fs_has_unsaved_changes());
     assert(fs_mkdir("/notes") < 0);
-    assert(fs_touch("/notes/a") > 0);
-    assert(fs_write("/notes/a", "hello") == 0);
     assert(!strcmp(fs_read(fs_resolve("/notes/a")), "hello"));
     assert(fs_resolve("/notes/a/") < 0);
     assert(fs_resolve("/notes/a/..") < 0);

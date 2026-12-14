@@ -1,5 +1,5 @@
 #ifndef BOREAL_BROWSER_H
 #define BOREAL_BROWSER_H
-/* Explore the RAM filesystem without changing it or the shell's directory. */
+/* Manage RAM files without changing the shell's working directory. */
 void browser_run(void);
 #endif

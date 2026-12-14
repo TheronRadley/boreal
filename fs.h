@@ -5,6 +5,7 @@
 #define FS_MAX_NODES 32
 #define FS_NAME_MAX 31
 #define FS_FILE_MAX 1023
+#define FS_PATH_MAX (FS_MAX_NODES * (FS_NAME_MAX + 1) + 1)
 #define FS_SNAPSHOT_RECORD (4u + FS_NAME_MAX + 1u + FS_FILE_MAX + 1u)
 #define FS_SNAPSHOT_SIZE (FS_MAX_NODES * FS_SNAPSHOT_RECORD)
 
@@ -15,12 +16,22 @@ int fs_mkdir(const char *path);
 int fs_touch(const char *path);
 int fs_write(const char *path, const char *text);
 int fs_remove(const char *path);
+/* Copy files; move files/directories. Never overwrite an existing destination. */
+int fs_copy(const char *source, const char *target);
+int fs_move(const char *source, const char *target);
 int fs_cd(const char *path);
 int fs_is_dir(int node);
 const char *fs_read(int node);
 const char *fs_name(int node);
 int fs_parent(int node);
 int fs_cwd(void);
+/* Absolute path for a live node. Failure leaves the output untouched. */
+int fs_get_path(int node, char *out, size_t capacity);
+/* Conservative change flag: clean means no mutations since boot or the last
+   successful disk save/load, not proof that a disk backup exists. */
+int fs_has_unsaved_changes(void);
+void fs_mark_saved(void);
+void fs_mark_unsaved(void);
 void fs_list(int node, void (*callback)(const char *, int));
 /* Return the zero-based child node, or -1 for invalid input / end of list.
    Ordering follows node allocation and may change after filesystem mutations. */
