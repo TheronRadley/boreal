@@ -10,3 +10,5 @@ boreal.iso
 /tests/elf_test
 
 /tests/edit_buffer_test
+
+/tests/fs_ops_test

@@ -69,6 +69,8 @@ cd notes                change directory
 pwd                     print current directory
 write hello Hello world  create or replace a text file
 cat hello               read it
+cp hello hello-copy      copy a text file without overwriting
+mv hello-copy backup    rename or move a file or directory
 edit hello              replace it with multiple lines (line editor)
 vedit hello             open a file in the full-screen VGA editor
 ls                       list the current directory
@@ -88,6 +90,11 @@ available for line-by-line replacement.
 In `edit`, enter replacement lines and finish with a line containing just `.`;
 use `/cancel` on its own line to discard the replacement. `touch` creates an
 empty file. Paths may be relative or absolute and support `.` and `..`.
+`cp <source> <destination>` copies files only; `mv <source> <destination>`
+renames or moves a file or an entire directory tree. The destination is the
+full new path, must not already exist, and must not end in a slash. Neither
+command overwrites another node; `mv` refuses moves into a directory's own
+subtree. These two commands currently accept paths without spaces only.
 
 ### Experimental user programs
 
@@ -176,6 +183,7 @@ There is no undo and no protection from choosing the wrong disk.
 ```text
 disk status             # inspect disk and RAM change status; never writes
 disk verify             # read-only validation of both snapshot slots
+disk load 0             # explicitly load valid slot 0 into RAM
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
 write notes/hello hello
@@ -206,7 +214,15 @@ does not guarantee survival of power loss or hardware failure. `disk verify` rea
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be
 read, the newest slot cannot be determined. This check is not a backup and does
-not repair data or guarantee future disk reliability. Snapshot recovery is
+not repair data or guarantee future disk reliability. To recover a specific
+version, inspect `disk verify` and run `disk load 0` or `disk load 1`; these
+validate that exact slot and never fall back to the other one. If RAM has
+unsaved changes, save first or explicitly use `disk load 0 discard` (or
+`disk load 1 discard`). Loading never writes to disk. After loading an older
+slot, a normal `disk load` or restart followed by `disk load` still selects
+the newest valid slot; explicitly `disk save` the recovered contents if you
+want them to become the newest snapshot. Only two slots are retained and later
+saves overwrite the older slot. Snapshot recovery is
 experimental and best-effort, not a guarantee against power loss or faulty
 storage. Back up anything important outside Boreal.
 

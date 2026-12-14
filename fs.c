@@ -53,7 +53,8 @@ int fs_resolve(const char *path)
     return node;
 }
 
-static int create(const char *path, int dir)
+/* Resolve a destination's parent and final name without changing anything. */
+static int destination(const char *path, int *out_parent, const char **out_name)
 {
     if (!path || !*path) return -1;
     const char *last = path;
@@ -81,7 +82,14 @@ static int create(const char *path, int dir)
             if (parent < 0 || !nodes[parent].dir) return -1;
         }
     }
-    if (!nodes[parent].dir || child(parent, last) >= 0) return -1;
+    if (!nodes[parent].dir) return -1;
+    *out_parent = parent; *out_name = last;
+    return 0;
+}
+static int create(const char *path, int dir)
+{
+    int parent; const char *last;
+    if (destination(path, &parent, &last) < 0 || child(parent, last) >= 0) return -1;
     for (int i = 1; i < FS_MAX_NODES; ++i) {
         if (!nodes[i].used) {
             nodes[i].used = 1; nodes[i].dir = dir; nodes[i].parent = parent;
@@ -110,6 +118,31 @@ int fs_remove(const char *path)
     for (int i = 1; i < FS_MAX_NODES; ++i)
         if (nodes[i].used && nodes[i].parent == node) return -1;
     nodes[node].used = 0; unsaved = 1; return 0;
+}
+/* File-only copy and rename/move are atomic within the single-threaded RAM
+   filesystem. Destinations are full names and never overwrite other nodes. */
+int fs_copy(const char *source, const char *target)
+{
+    int node = fs_resolve(source);
+    if (node < 0 || nodes[node].dir || fs_resolve(target) >= 0) return -1;
+    int created = create(target, 0);
+    if (created < 0) return -1;
+    copy(nodes[created].data, nodes[node].data);
+    return 0;
+}
+int fs_move(const char *source, const char *target)
+{
+    int node = fs_resolve(source), parent; const char *name;
+    if (node <= 0 || destination(target, &parent, &name) < 0) return -1;
+    int existing = child(parent, name);
+    if (existing == node) return 0;
+    if (existing >= 0) return -1;
+    /* Moving a directory into itself or its descendants creates a cycle. */
+    for (int p = parent; p; p = nodes[p].parent) if (p == node) return -1;
+    nodes[node].parent = parent;
+    copy(nodes[node].name, name);
+    unsaved = 1;
+    return 0;
 }
 int fs_cd(const char *path)
 {

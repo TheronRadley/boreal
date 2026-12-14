@@ -177,3 +177,20 @@ enum disk_result disk_load(int discard_changes)
     }
     return DISK_IO_ERROR;
 }
+
+/* Explicit recovery is read-only on disk and never falls back to another slot.
+   Validate the entire payload before replacing the live RAM filesystem. */
+enum disk_result disk_load_slot(unsigned int slot, int discard_changes)
+{
+    if (slot > 1) return DISK_NO_SNAPSHOT;
+    if (!discard_changes && fs_has_unsaved_changes()) return DISK_UNSAVED;
+    enum disk_result result = disk_status();
+    if (result != DISK_OK) return result;
+    uint32_t generation;
+    int valid = read_slot(slot, &generation);
+    if (valid < 0) return DISK_IO_ERROR;
+    if (!valid) return DISK_NO_SNAPSHOT;
+    if (fs_import(snapshot) < 0) return DISK_IO_ERROR;
+    fs_mark_saved();
+    return DISK_OK;
+}

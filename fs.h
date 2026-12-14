@@ -15,6 +15,9 @@ int fs_mkdir(const char *path);
 int fs_touch(const char *path);
 int fs_write(const char *path, const char *text);
 int fs_remove(const char *path);
+/* Copy files; move files/directories. Never overwrite an existing destination. */
+int fs_copy(const char *source, const char *target);
+int fs_move(const char *source, const char *target);
 int fs_cd(const char *path);
 int fs_is_dir(int node);
 const char *fs_read(int node);

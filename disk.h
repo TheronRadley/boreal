@@ -18,4 +18,6 @@ enum disk_result disk_format(void);
 enum disk_result disk_save(void);
 /* With discard_changes == 0, refuse to replace a modified RAM filesystem. */
 enum disk_result disk_load(int discard_changes);
+/* Load exactly slot 0 or 1; never fall back to the other slot. */
+enum disk_result disk_load_slot(unsigned int slot, int discard_changes);
 #endif

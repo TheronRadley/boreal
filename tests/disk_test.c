@@ -124,6 +124,22 @@ int main(void)
     assert(disk_save() == DISK_OK && !fs_has_unsaved_changes());
     assert(fs_write("/docs/note", "unsaved") == 0);
     memcpy(baseline, image, sizeof(image));
+    /* Explicit recovery is read-only, does not silently bypass dirty RAM,
+       and must load exactly the requested generation. */
+    int recovery_reads = reads, recovery_writes = write_operations;
+    assert(disk_load_slot(2, 1) == DISK_NO_SNAPSHOT && reads == recovery_reads);
+    assert(disk_load_slot(0, 0) == DISK_UNSAVED && reads == recovery_reads);
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "unsaved"));
+    fail_lba = 1;
+    assert(disk_load_slot(0, 1) == DISK_IO_ERROR && fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "unsaved"));
+    fail_lba = -1;
+    assert(disk_load_slot(0, 1) == DISK_OK && !fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
+    assert(disk_load_slot(1, 0) == DISK_OK && !fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "new version"));
+    assert(write_operations == recovery_writes && !memcmp(image, baseline, sizeof(image)));
+    assert(fs_write("/docs/note", "unsaved") == 0);
     /* The next target holds an older valid snapshot. A lost invalidation must
        abort before payload writes, and a lost commit must not report success. */
     ignore_on_write = write_operations + 1;
@@ -179,6 +195,12 @@ int main(void)
     image[second_slot_data][0] ^= 1;
     assert(disk_verify(&report) == DISK_OK && report.newest == 0);
     assert(report.slots[0].state == DISK_SLOT_VALID && report.slots[1].state == DISK_SLOT_INVALID);
+    assert(fs_write("/docs/note", "scratch") == 0);
+    assert(disk_load_slot(1, 1) == DISK_NO_SNAPSHOT && fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "scratch"));
+    assert(disk_load_slot(0, 1) == DISK_OK && !fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
+    assert(disk_load_slot(1, 0) == DISK_NO_SNAPSHOT && !fs_has_unsaved_changes());
     assert(disk_load(0) == DISK_OK && !fs_has_unsaved_changes());
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
     static uint8_t snapshot[FS_SNAPSHOT_SIZE];

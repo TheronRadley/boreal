@@ -9,7 +9,7 @@
 
 /* The original terminal, including its cursor and per-cell colors, is restored
    when the full-screen interface closes. The dashboard never executes a disk
-   write: even the storage entry only runs `disk status`. */
+   write: storage entries only inspect or verify the disk. */
 static struct vga_snapshot saved_screen;
 struct item { const char *label, *description, *command; };
 static const struct item items[] = {
@@ -19,7 +19,8 @@ static const struct item items[] = {
     {"Uptime",            "Show time since boot",            "uptime"},
     {"Browse files",      "Explore RAM files (read only)",   "files"},
     {"Current directory", "Print the current path",         "pwd"},
-    {"Disk status",       "Check IDE disk (read only)", "disk status"},
+    {"Disk status",       "Check IDE disk (read only)",      "disk status"},
+    {"Verify snapshots",  "Check saved slots (read only)",   "disk verify"},
     {"Kernel log",        "View messages from boot",        "dmesg"},
     {"Boreal banner",     "Print the text logo",            "banner"},
     {"Clear terminal",    "Clear the terminal display",     "clear"}

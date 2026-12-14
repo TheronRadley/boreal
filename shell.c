@@ -22,7 +22,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "dashboard", "files", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit", "vedit"
+    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
 };
 
 static int equal(const char *a, const char *b)
@@ -231,6 +231,7 @@ static void report_slots(const struct disk_report *report)
 static void disk_command(const char *args)
 {
     enum disk_result result;
+    int selected_slot = -1;
     struct disk_report report;
     if (equal(args, "verify")) {
         result = disk_verify(&report);
@@ -244,9 +245,13 @@ static void disk_command(const char *args)
     else if (equal(args, "save")) result = disk_save();
     else if (equal(args, "load")) result = disk_load(0);
     else if (equal(args, "load discard")) result = disk_load(1);
-    else {
+    else if (equal(args, "load 0") || equal(args, "load 0 discard")) {
+        selected_slot = 0; result = disk_load_slot(0, equal(args, "load 0 discard"));
+    } else if (equal(args, "load 1") || equal(args, "load 1 discard")) {
+        selected_slot = 1; result = disk_load_slot(1, equal(args, "load 1 discard"));
+    } else {
         vga_puts("disk status | disk verify | disk save | disk load [discard]\n"
-                 "disk format erase  (destructive)\n"
+                 "disk load <0|1> [discard] | disk format erase (destructive)\n"
                  "WARNING: format destroys data on the primary IDE master.\n"
                  "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");
         return;
@@ -254,10 +259,11 @@ static void disk_command(const char *args)
     if (equal(args, "status"))
         vga_puts(fs_has_unsaved_changes() ? "RAM filesystem: unsaved changes.\n" :
                  "RAM filesystem: no changes since boot or last save/load.\n");
-    if (result == DISK_UNSAVED) vga_puts("Unsaved RAM changes: use disk save or disk load discard.\n");
+    if (result == DISK_UNSAVED) vga_puts("Unsaved RAM changes: save or add discard to disk load.\n");
     else if (result == DISK_NO_DEVICE) vga_puts("No supported primary IDE disk (or disk too small).\n");
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
-    else if (result == DISK_NO_SNAPSHOT) vga_puts("No valid saved snapshot found.\n");
+    else if (result == DISK_NO_SNAPSHOT) vga_puts(selected_slot >= 0 ?
+        "Selected slot invalid or empty.\n" : "No valid saved snapshot found.\n");
     else if (result == DISK_IO_ERROR) vga_puts("Disk I/O or verification error; previous save may still be available.\n");
     else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
     else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
@@ -274,7 +280,7 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help dashboard files clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit vedit\n"
+                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat cp mv rm edit vedit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
@@ -340,6 +346,23 @@ static void execute(char *line)
         const char *text = fs_read(fs_resolve(args));
         if (!text) vga_puts("File not found.\n");
         else { vga_puts(text); if (!*text || text[length(text) - 1] != '\n') vga_putc('\n'); }
+    } else if (equal(cmd, "cp") || equal(cmd, "mv")) {
+        char *target = args;
+        while (*target && *target != ' ') ++target;
+        if (!*args || !*target) {
+            vga_puts("Usage: "); vga_puts(cmd); vga_puts(" <source> <destination>\n"); return;
+        }
+        *target++ = '\0'; while (*target == ' ') ++target;
+        char *end = target;
+        while (*end && *end != ' ') ++end;
+        while (*end == ' ') ++end;
+        if (!*target || *end) {
+            vga_puts("Usage: "); vga_puts(cmd); vga_puts(" <source> <destination>\n"); return;
+        }
+        /* Trim optional trailing spaces without accepting a third argument. */
+        end = target; while (*end && *end != ' ') ++end; *end = '\0';
+        int ok = equal(cmd, "cp") ? fs_copy(args, target) : fs_move(args, target);
+        if (ok < 0) vga_puts("Cannot copy/move: invalid source or destination.\n");
     } else if (equal(cmd, "rm")) {
         if (fs_remove(args) < 0) vga_puts("Cannot remove: missing, current, root, or nonempty directory.\n");
     } else if (equal(cmd, "write")) {
