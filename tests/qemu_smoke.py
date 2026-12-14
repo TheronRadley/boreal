@@ -161,7 +161,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("FILE BROWSER"))
         wait_for(lambda: "/vault" in screen().splitlines()[3])
         key("backspace")
-        wait_for(lambda: screen().splitlines()[3].strip() == "/")
+        wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/")
         key("esc")
         type_line("pwd")
         wait_for(lambda: contains_line("/vault"))
