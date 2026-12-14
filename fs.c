@@ -126,6 +126,18 @@ void fs_list(int node, void (*callback)(const char *, int))
         if (nodes[i].used && nodes[i].parent == node) callback(nodes[i].name, nodes[i].dir);
 }
 
+int fs_child_at(int node, unsigned int index)
+{
+    if (!fs_is_dir(node)) return -1;
+    for (int i = 1; i < FS_MAX_NODES; ++i) {
+        if (nodes[i].used && nodes[i].parent == node) {
+            if (!index) return i;
+            --index;
+        }
+    }
+    return -1;
+}
+
 /* Stable, little-endian disk representation. Never serialize C struct layout. */
 void fs_export(uint8_t *out)
 {

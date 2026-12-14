@@ -43,8 +43,18 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
+Use `files`, or select **Browse files** in the dashboard, to open the read-only
+VGA file browser in the shell's current directory. Up/Down selects an item;
+Enter opens a directory or a scrollable text viewer. Backspace or Left goes to
+the parent directory, and Escape returns to the shell. In the viewer use
+Up/Down to scroll and Escape or Backspace to return to the browser. The browser
+does not change the shell's working directory or modify files. It shows the RAM
+filesystem, not an automatic disk view; file contents are displayed as text
+with non-printable bytes replaced by dots. Use shell commands to edit or save.
+
 ```text
 dashboard               open the text-mode system panel
+files                   browse RAM files in a read-only VGA interface
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 selftest                basic frame and kernel heap tests
@@ -59,10 +69,21 @@ cd notes                change directory
 pwd                     print current directory
 write hello Hello world  create or replace a text file
 cat hello               read it
-edit hello              replace it with multiple lines
+edit hello              replace it with multiple lines (line editor)
+vedit hello             open a file in the full-screen VGA editor
 ls                       list the current directory
 rm hello                 remove a file or empty directory
 ```
+
+`vedit <file>` opens an existing text file or starts a new one in a boxed VGA
+editor. Arrow keys move the cursor; typing and Enter insert text, and Backspace
+or Delete removes text. The view scrolls vertically and horizontally. Ctrl-S
+saves to the RAM filesystem; Ctrl-Q quits, asking before discarding unsaved
+changes. A new file is not created until it is saved. Files remain limited to
+1023 bytes, and saving in the editor does **not** save to disk: run `disk save`
+separately when using a dedicated formatted virtual disk. Non-printable bytes
+are shown as dots and preserved unless edited. The older `edit` command remains
+available for line-by-line replacement.
 
 In `edit`, enter replacement lines and finish with a line containing just `.`;
 use `/cancel` on its own line to discard the replacement. `touch` creates an
