@@ -240,6 +240,17 @@ static void disk_command(const char *args)
             vga_puts("Read-only check; RAM filesystem was not changed.\n");
             return;
         }
+    } else if (equal(args, "compare")) {
+        struct disk_comparison comparison;
+        result = disk_compare(&comparison);
+        if (result == DISK_OK) {
+            vga_puts("Newest snapshot: slot "); console_u32(comparison.slot);
+            vga_puts(", generation "); console_u32(comparison.generation); vga_putc('\n');
+            vga_puts(comparison.matches ? "RAM files match the newest snapshot.\n" :
+                                       "RAM files differ from the newest snapshot.\n");
+            vga_puts("Read-only comparison; RAM change flag unchanged.\n");
+            return;
+        }
     } else if (equal(args, "status")) result = disk_status();
     else if (equal(args, "format erase")) result = disk_format();
     else if (equal(args, "save")) result = disk_save();
@@ -250,7 +261,7 @@ static void disk_command(const char *args)
     } else if (equal(args, "load 1") || equal(args, "load 1 discard")) {
         selected_slot = 1; result = disk_load_slot(1, equal(args, "load 1 discard"));
     } else {
-        vga_puts("disk status | disk verify | disk save | disk load [discard]\n"
+        vga_puts("disk status | disk verify | disk compare | disk save | disk load [discard]\n"
                  "disk load <0|1> [discard] | disk format erase (destructive)\n"
                  "WARNING: format destroys data on the primary IDE master.\n"
                  "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");

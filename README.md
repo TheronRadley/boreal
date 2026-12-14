@@ -202,6 +202,7 @@ There is no undo and no protection from choosing the wrong disk.
 ```text
 disk status             # inspect disk and RAM change status; never writes
 disk verify             # read-only validation of both snapshot slots
+disk compare            # compare RAM files with newest valid snapshot
 disk load 0             # explicitly load valid slot 0 into RAM
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
@@ -233,8 +234,14 @@ does not guarantee survival of power loss or hardware failure. `disk verify` rea
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be
 read, the newest slot cannot be determined. This check is not a backup and does
-not repair data or guarantee future disk reliability. To recover a specific
-version, inspect `disk verify` and run `disk load 0` or `disk load 1`; these
+not repair data or guarantee future disk reliability. `disk compare` validates
+both slots, then compares the newest valid snapshot's directory tree, names and
+file contents with RAM. It does not write, load, or change the RAM change flag;
+node allocation order and the current directory do not affect the comparison.
+The command fails if either slot cannot be read, if there is no valid snapshot,
+or if the selected snapshot becomes invalid or its generation changes during the check. A match is not a backup
+or a guarantee of future reliability. The dashboard also provides this read-only
+action. To recover a specific version, inspect `disk verify` and run `disk load 0` or `disk load 1`; these
 validate that exact slot and never fall back to the other one. If RAM has
 unsaved changes, save first or explicitly use `disk load 0 discard` (or
 `disk load 1 discard`). Loading never writes to disk. After loading an older

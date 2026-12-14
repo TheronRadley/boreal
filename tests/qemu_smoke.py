@@ -348,6 +348,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("Unsaved RAM changes:"))
             type_line("disk load discard")
             wait_for(lambda: screen().count("No supported primary IDE disk") >= 3)
+            type_line("disk compare")
+            wait_for(lambda: screen().count("No supported primary IDE disk") >= 4)
         stage = "filesystem"
         type_line("mkdir docs")
         type_line("cd docs")
@@ -472,6 +474,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("Slot 0: invalid or empty"))
             wait_for(lambda: contains("Slot 1: invalid or empty"))
             wait_for(lambda: contains("No valid snapshot found."))
+            type_line("disk compare")
+            wait_for(lambda: contains("No valid saved snapshot found."))
             type_line("disk load 1 discard")
             wait_for(lambda: contains("Selected slot invalid or empty."))
             type_line("disk save")
@@ -485,6 +489,9 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("Slot 1: valid, generation 2"))
             wait_for(lambda: contains("Newest valid slot: 1"))
             disk_after_save = Path(disk_path).read_bytes()
+            type_line("disk compare")
+            wait_for(lambda: contains("RAM files match the newest snapshot."))
+            assert Path(disk_path).read_bytes() == disk_after_save, "compare modified disk"
             type_line("dashboard")
             wait_for(lambda: contains("Verify snapshots"))
             for _ in range(7):
@@ -492,10 +499,20 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("ret")
             wait_for(lambda: screen().count("Newest valid slot: 1") >= 2)
             assert Path(disk_path).read_bytes() == disk_after_save, "dashboard verify modified disk"
+            type_line("dashboard")
+            wait_for(lambda: contains("SYSTEM DASHBOARD"))
+            for _ in range(12):
+                key("down")
+            wait_for(lambda: contains("Compare snapshot"))
+            key("ret")
+            wait_for(lambda: screen().count("RAM files match the newest snapshot.") >= 2)
+            assert Path(disk_path).read_bytes() == disk_after_save, "dashboard compare modified disk"
             type_line("clear")
             type_line("disk status")
             wait_for(lambda: contains("RAM filesystem: no changes since boot or last save/load."))
             type_line("write note ramchange")
+            type_line("disk compare")
+            wait_for(lambda: contains("RAM files differ from the newest snapshot."))
             type_line("disk verify")
             wait_for(lambda: contains("Newest valid slot: 1"))
             assert Path(disk_path).read_bytes() == disk_after_save, "verify modified disk"
@@ -513,6 +530,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             type_line("disk load 0 discard")
             wait_for(lambda: contains("Disk snapshot loaded; RAM filesystem replaced."))
             type_line("clear")
+            type_line("disk compare")
+            wait_for(lambda: contains("RAM files differ from the newest snapshot."))
             type_line("cat /docs/revision")
             wait_for(lambda: contains("File not found."))
             type_line("cat /docs/note")

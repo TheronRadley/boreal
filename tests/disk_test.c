@@ -35,9 +35,12 @@ int main(void)
 {
     fs_init();
     struct disk_report report;
+    struct disk_comparison comparison = { 99, 99, 99 };
+    assert(disk_compare(NULL) == DISK_IO_ERROR);
     assert(disk_verify(NULL) == DISK_IO_ERROR);
     assert(!fs_has_unsaved_changes());
     present = 0; assert(disk_status() == DISK_NO_DEVICE);
+    assert(disk_compare(&comparison) == DISK_NO_DEVICE && comparison.slot == 99);
     assert(disk_verify(&report) == DISK_NO_DEVICE);
     assert(report.newest == -1 && report.slots[0].state == DISK_SLOT_UNKNOWN);
     assert(disk_format() == DISK_NO_DEVICE && !fs_has_unsaved_changes());
@@ -50,6 +53,7 @@ int main(void)
     assert(disk_status() == DISK_UNFORMATTED);
     assert(disk_verify(&report) == DISK_UNFORMATTED);
     assert(report.slots[0].state == DISK_SLOT_UNKNOWN && report.slots[1].state == DISK_SLOT_UNKNOWN);
+    assert(disk_compare(&comparison) == DISK_UNFORMATTED && comparison.slot == 99);
     assert(disk_save() == DISK_UNFORMATTED);
     assert(!memcmp(image[0], "foreign data", 13));
     assert(disk_format() == DISK_OK && fs_has_unsaved_changes());
@@ -58,6 +62,7 @@ int main(void)
     assert(report.slots[0].state == DISK_SLOT_INVALID && report.slots[1].state == DISK_SLOT_INVALID);
     assert(write_operations == writes_before && fs_has_unsaved_changes());
     assert(disk_load(0) == DISK_UNSAVED);
+    assert(disk_compare(&comparison) == DISK_NO_SNAPSHOT && comparison.slot == 99);
     assert(disk_load(1) == DISK_NO_SNAPSHOT && fs_has_unsaved_changes());
     assert(fs_mkdir("/docs") > 0);
     assert(fs_touch("/docs/note") > 0);
@@ -66,6 +71,22 @@ int main(void)
     assert(disk_verify(&report) == DISK_OK && report.newest == 0);
     assert(report.slots[0].state == DISK_SLOT_VALID && report.slots[0].generation == 1);
     assert(report.slots[1].state == DISK_SLOT_INVALID && !fs_has_unsaved_changes());
+    int compare_writes = write_operations;
+    assert(disk_compare(&comparison) == DISK_OK && comparison.matches &&
+           comparison.slot == 0 && comparison.generation == 1);
+    assert(write_operations == compare_writes && !fs_has_unsaved_changes());
+    assert(fs_write("/docs/note", "changed") == 0);
+    assert(disk_compare(&comparison) == DISK_OK && !comparison.matches);
+    assert(fs_write("/docs/note", "original") == 0);
+    assert(disk_compare(&comparison) == DISK_OK && comparison.matches);
+    assert(fs_has_unsaved_changes() && write_operations == compare_writes);
+    /* Equivalent trees compare equal even if node allocation order differs. */
+    assert(fs_remove("/docs/note") == 0 && fs_mkdir("/spare") > 0);
+    assert(fs_touch("/docs/note") > 0 && fs_write("/docs/note", "original") == 0);
+    assert(fs_remove("/spare") == 0 && disk_compare(&comparison) == DISK_OK && comparison.matches);
+    assert(fs_cd("/docs") == 0);
+    assert(disk_compare(&comparison) == DISK_OK && comparison.matches && fs_cwd() == fs_resolve("/docs"));
+    assert(disk_load(1) == DISK_OK && !fs_has_unsaved_changes());
     /* Even a previously clean filesystem becomes conservatively dirty after
        a failed save attempt that began writing to the disk. */
     writes = 0; fail_after = 0;
@@ -136,6 +157,8 @@ int main(void)
     fail_lba = -1;
     assert(disk_load_slot(0, 1) == DISK_OK && !fs_has_unsaved_changes());
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
+    assert(disk_compare(&comparison) == DISK_OK && !comparison.matches && comparison.slot == 1);
+    assert(!fs_has_unsaved_changes()); /* Loading an older slot can be clean but differ. */
     assert(disk_load_slot(1, 0) == DISK_OK && !fs_has_unsaved_changes());
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "new version"));
     assert(write_operations == recovery_writes && !memcmp(image, baseline, sizeof(image)));
@@ -166,6 +189,8 @@ int main(void)
     assert(!memcmp(image, baseline, sizeof(image)) && writes_before == write_operations);
     assert(fs_has_unsaved_changes() && !strcmp(fs_read(fs_resolve("/docs/note")), "unsaved"));
     fail_lba = 1;
+    comparison.slot = 99;
+    assert(disk_compare(&comparison) == DISK_IO_ERROR && comparison.slot == 99);
     assert(disk_verify(&report) == DISK_IO_ERROR && report.newest == -1);
     assert(report.slots[0].state == DISK_SLOT_IO_ERROR && report.slots[1].state == DISK_SLOT_VALID);
     assert(write_operations == writes_before && fs_has_unsaved_changes());
