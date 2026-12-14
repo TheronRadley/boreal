@@ -12,6 +12,7 @@
 static const uint8_t disk_magic[8] = {'B','O','R','E','A','L','D','1'};
 static const uint8_t slot_magic[8] = {'B','O','R','S','N','A','P','1'};
 static uint8_t sector[SECTOR_SIZE];
+static uint8_t readback[SECTOR_SIZE];
 static uint8_t snapshot[DATA_SECTORS * SECTOR_SIZE];
 
 static void zero(uint8_t *p, size_t n) { while (n--) *p++ = 0; }
@@ -119,20 +120,40 @@ enum disk_result disk_save(void)
     int active = va && vb ? (newer(b, a) ? 1 : 0) : (va ? 0 : (vb ? 1 : -1));
     unsigned int target = active == 0 ? 1u : 0u;
     uint32_t generation = active < 0 ? 1u : (active ? b : a) + 1u;
-    /* Never overwrite the only validated slot. An invalid header, a flush,
-       the payload, another flush, and finally the new header form a commit. */
-    zero(sector, sizeof(sector));
-    if (ata_write(SLOT_START(target), sector) || ata_flush()) return DISK_IO_ERROR;
+    /* Export before touching disk, and never overwrite the only validated slot.
+       A failed attempt may have altered the disk even if RAM was previously
+       clean; keep it marked unsaved until all verification succeeds. */
     zero(snapshot, sizeof(snapshot));
     fs_export(snapshot);
+    if (!fs_snapshot_valid(snapshot)) { fs_mark_unsaved(); return DISK_IO_ERROR; }
+    uint32_t expected = checksum(snapshot, FS_SNAPSHOT_SIZE);
+    fs_mark_unsaved();
+
+    /* Confirm invalidation before replacing any payload sector. */
+    zero(sector, sizeof(sector));
+    if (ata_write(SLOT_START(target), sector) || ata_flush() ||
+        ata_read(SLOT_START(target), readback) || !match(sector, readback, SECTOR_SIZE))
+        return DISK_IO_ERROR;
     for (uint32_t i = 0; i < DATA_SECTORS; ++i)
         if (ata_write(SLOT_START(target) + 1u + i, snapshot + i * SECTOR_SIZE)) return DISK_IO_ERROR;
     if (ata_flush()) return DISK_IO_ERROR;
+    /* Byte-compare the flushed payload before making its header valid. */
+    for (uint32_t i = 0; i < DATA_SECTORS; ++i) {
+        if (ata_read(SLOT_START(target) + 1u + i, readback) ||
+            !match(readback, snapshot + i * SECTOR_SIZE, SECTOR_SIZE)) return DISK_IO_ERROR;
+    }
     zero(sector, sizeof(sector));
     for (unsigned int i = 0; i < sizeof(slot_magic); ++i) sector[i] = slot_magic[i];
     put32(sector + 8, generation); put32(sector + 12, FS_SNAPSHOT_SIZE);
-    put32(sector + 16, checksum(snapshot, FS_SNAPSHOT_SIZE));
-    if (ata_write(SLOT_START(target), sector) || ata_flush()) return DISK_IO_ERROR;
+    put32(sector + 16, expected);
+    if (ata_write(SLOT_START(target), sector) || ata_flush() ||
+        ata_read(SLOT_START(target), readback) || !match(sector, readback, SECTOR_SIZE))
+        return DISK_IO_ERROR;
+    /* Verify the published header and payload through the normal load path.
+       A failure here may still leave a valid newer snapshot on disk. */
+    uint32_t actual_generation = 0;
+    if (read_slot(target, &actual_generation) != 1 || actual_generation != generation ||
+        checksum(snapshot, FS_SNAPSHOT_SIZE) != expected) return DISK_IO_ERROR;
     fs_mark_saved();
     return DISK_OK;
 }

@@ -258,7 +258,7 @@ static void disk_command(const char *args)
     else if (result == DISK_NO_DEVICE) vga_puts("No supported primary IDE disk (or disk too small).\n");
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
     else if (result == DISK_NO_SNAPSHOT) vga_puts("No valid saved snapshot found.\n");
-    else if (result == DISK_IO_ERROR) vga_puts("Disk I/O error; previous save may still be available.\n");
+    else if (result == DISK_IO_ERROR) vga_puts("Disk I/O or verification error; previous save may still be available.\n");
     else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
     else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
     else if (equal(args, "save")) vga_puts("RAM filesystem saved to disk.\n");

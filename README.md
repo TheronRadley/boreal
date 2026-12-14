@@ -196,7 +196,13 @@ lose them. A VM reset, power loss, or host shutdown bypasses these protections.
 Unformatted disks are never written by `disk save`.
 
 The disk format has two checksummed snapshot slots so an interrupted save can
-leave the previous valid snapshot available. `disk verify` reads and validates
+leave the previous valid snapshot available. On save, Boreal reads back the
+invalidated slot header, byte-checks the flushed payload before committing it,
+and validates the published snapshot again before clearing the unsaved flag.
+A failed verification reports an I/O error and leaves RAM marked unsaved; the
+disk may still contain a valid new snapshot if the failure occurred after the
+commit. Read-back depends on the device reporting data and flushes honestly and
+does not guarantee survival of power loss or hardware failure. `disk verify` reads and validates
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be
 read, the newest slot cannot be determined. This check is not a backup and does

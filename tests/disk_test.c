@@ -10,19 +10,24 @@
 static uint8_t image[SECTORS][512], baseline[SECTORS][512];
 static int present = 1, writes, fail_after = -1, reads, fail_reads;
 static int flushes, fail_flush_after = -1, fail_lba = -1, write_operations;
+static int corrupt_on_write = -1, ignore_on_write = -1, fail_read_at_write_count = -1;
 int ata_probe(void) { return present ? 0 : -1; }
 uint32_t ata_sectors(void) { return SECTORS; }
 int ata_read(uint32_t lba, uint8_t *buf)
 {
     ++reads;
-    if (lba >= SECTORS || fail_reads || (int)lba == fail_lba) return -1;
+    if (lba >= SECTORS || fail_reads || (int)lba == fail_lba ||
+        write_operations == fail_read_at_write_count) return -1;
     memcpy(buf, image[lba], 512); return 0;
 }
 int ata_write(uint32_t lba, const uint8_t *buf)
 {
     ++write_operations;
     if (lba >= SECTORS || (fail_after >= 0 && writes++ >= fail_after)) return -1;
-    memcpy(image[lba], buf, 512); return 0;
+    if (write_operations == ignore_on_write) return 0;
+    memcpy(image[lba], buf, 512);
+    if (write_operations == corrupt_on_write) image[lba][0] ^= 1;
+    return 0;
 }
 int ata_flush(void) { return fail_flush_after >= 0 && flushes++ >= fail_flush_after ? -1 : 0; }
 
@@ -61,6 +66,12 @@ int main(void)
     assert(disk_verify(&report) == DISK_OK && report.newest == 0);
     assert(report.slots[0].state == DISK_SLOT_VALID && report.slots[0].generation == 1);
     assert(report.slots[1].state == DISK_SLOT_INVALID && !fs_has_unsaved_changes());
+    /* Even a previously clean filesystem becomes conservatively dirty after
+       a failed save attempt that began writing to the disk. */
+    writes = 0; fail_after = 0;
+    assert(disk_save() == DISK_IO_ERROR && fs_has_unsaved_changes());
+    fail_after = -1;
+    assert(disk_load(1) == DISK_OK && !fs_has_unsaved_changes());
     assert(fs_touch("/docs/note") > 0 && !fs_has_unsaved_changes());
     assert(fs_write("/docs/note", "original") == 0 && !fs_has_unsaved_changes());
     assert(fs_cd("/docs") == 0 && !fs_has_unsaved_changes());
@@ -81,6 +92,27 @@ int main(void)
         assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
         assert(fs_write("/docs/note", "new version") == 0);
     }
+    /* A device that silently corrupts any reported-success write is detected.
+       The previous complete slot and the live RAM files remain untouched. */
+    for (unsigned int failure = 0; failure < data_count + 2; ++failure) {
+        memcpy(image, baseline, sizeof(image));
+        corrupt_on_write = write_operations + (int)failure + 1;
+        assert(disk_save() == DISK_IO_ERROR && fs_has_unsaved_changes());
+        corrupt_on_write = -1;
+        assert(!memcmp(image[1], baseline[1], (data_count + 1u) * 512u));
+        assert(!strcmp(fs_read(fs_resolve("/docs/note")), "new version"));
+    }
+    /* Fail each distinct verification read stage; after commit the new slot
+       may already be valid, but the previous snapshot must remain intact. */
+    const unsigned int phases[] = { 1u, data_count + 1u, data_count + 2u };
+    for (unsigned int i = 0; i < sizeof(phases) / sizeof(phases[0]); ++i) {
+        memcpy(image, baseline, sizeof(image));
+        fail_read_at_write_count = write_operations + (int)phases[i];
+        assert(disk_save() == DISK_IO_ERROR && fs_has_unsaved_changes());
+        fail_read_at_write_count = -1;
+        assert(!memcmp(image[1], baseline[1], (data_count + 1u) * 512u));
+        assert(!strcmp(fs_read(fs_resolve("/docs/note")), "new version"));
+    }
     /* Any failed flush leaves the dirty state set, including commit flush. */
     for (int failure = 0; failure < 3; ++failure) {
         memcpy(image, baseline, sizeof(image));
@@ -92,6 +124,25 @@ int main(void)
     assert(disk_save() == DISK_OK && !fs_has_unsaved_changes());
     assert(fs_write("/docs/note", "unsaved") == 0);
     memcpy(baseline, image, sizeof(image));
+    /* The next target holds an older valid snapshot. A lost invalidation must
+       abort before payload writes, and a lost commit must not report success. */
+    ignore_on_write = write_operations + 1;
+    assert(disk_save() == DISK_IO_ERROR && fs_has_unsaved_changes());
+    ignore_on_write = -1;
+    assert(!memcmp(image, baseline, sizeof(image)));
+    /* The note resides in node 2; dropping its changed payload sector must
+       be detected before the new header is published. */
+    unsigned int note_sector = (2u * FS_SNAPSHOT_RECORD + 4u + FS_NAME_MAX + 1u) / 512u;
+    ignore_on_write = write_operations + 2 + (int)note_sector;
+    assert(disk_save() == DISK_IO_ERROR && fs_has_unsaved_changes());
+    ignore_on_write = -1;
+    assert(!memcmp(image[1u + (1u + data_count)], baseline[1u + (1u + data_count)], (data_count + 1u) * 512u));
+    memcpy(image, baseline, sizeof(image));
+    ignore_on_write = write_operations + (int)data_count + 2;
+    assert(disk_save() == DISK_IO_ERROR && fs_has_unsaved_changes());
+    ignore_on_write = -1;
+    assert(!memcmp(image[1u + (1u + data_count)], baseline[1u + (1u + data_count)], (data_count + 1u) * 512u));
+    memcpy(image, baseline, sizeof(image));
     writes_before = write_operations;
     assert(disk_verify(&report) == DISK_OK && report.newest == 1);
     assert(report.slots[0].state == DISK_SLOT_VALID && report.slots[0].generation == 1);
