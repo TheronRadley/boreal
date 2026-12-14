@@ -37,6 +37,8 @@ run: iso
 	qemu-system-i386 -cdrom boreal.iso
 
 test:
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -DBOREAL_ATA_TEST -DATA_STALLED_POLL_LIMIT=100 tests/ata_test.c ata.c -o tests/ata_test
+	./tests/ata_test
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/fs_test.c fs.c -o tests/fs_test
 	./tests/fs_test
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror tests/fs_ops_test.c fs.c -o tests/fs_ops_test
@@ -51,7 +53,7 @@ test:
 	./tests/edit_buffer_test
 
 clean:
-	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/fs_test tests/fs_ops_test tests/browser_test tests/disk_test tests/elf_test tests/edit_buffer_test
+	rm -f $(OBJECTS) $(C_SOURCES:.c=.d) boreal.bin boreal.iso tests/ata_test tests/fs_test tests/fs_ops_test tests/browser_test tests/disk_test tests/elf_test tests/edit_buffer_test
 	rm -rf iso
 
 -include $(C_SOURCES:.c=.d)

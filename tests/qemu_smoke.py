@@ -553,6 +553,17 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains_line("updatedx"))
             type_line("disk status")
             wait_for(lambda: contains("RAM filesystem: no changes since boot or last save/load."))
+            # Exercise repeated format/write/flush/read cycles on this disposable
+            # QEMU disk. A previous run hit an intermittent format I/O error.
+            stage = "repeated disk format and save"
+            for _ in range(3):
+                type_line("clear")
+                type_line("disk format erase")
+                wait_for(lambda: contains("Disk formatted; previous contents destroyed."))
+                type_line("disk save")
+                wait_for(lambda: contains("RAM filesystem saved to disk."))
+                type_line("disk compare")
+                wait_for(lambda: contains("RAM files match the newest snapshot."))
         stage = "reset and volatility"
         command("system_reset")
         wait_for(lambda: contains("RAM files are lost unless saved with disk save."))

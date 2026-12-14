@@ -252,6 +252,12 @@ saves overwrite the older slot. Snapshot recovery is
 experimental and best-effort, not a guarantee against power loss or faulty
 storage. Back up anything important outside Boreal.
 
+The IDE driver polls with a five-second PIT-based timeout per operation, plus
+a finite fallback if timer interrupts stop. When an ATA polling failure is
+available, disk errors show the operation, timeout or status failure, and the
+last status byte to aid diagnosis. A timeout does not prove which layer failed,
+and these checks do not make experimental persistence reliable.
+
 `fsinfo` and the dashboard's RAM node count report in-memory usage, not free
 space on the virtual disk. The file manager shows each selected file's length.
 

@@ -14,3 +14,5 @@ boreal.iso
 /tests/fs_ops_test
 
 /tests/browser_test
+
+/tests/ata_test

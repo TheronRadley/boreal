@@ -9,6 +9,7 @@
 #include "log.h"
 #include "paging.h"
 #include "disk.h"
+#include "ata.h"
 #include "user.h"
 #include "dashboard.h"
 #include "browser.h"
@@ -228,6 +229,19 @@ static void report_slots(const struct disk_report *report)
     else if (report->newest < 0) vga_puts("No valid snapshot found.\n");
     else { vga_puts("Newest valid slot: "); console_u32((uint32_t)report->newest); vga_putc('\n'); }
 }
+static void report_ata_error(void)
+{
+    struct ata_error error; ata_last_error(&error);
+    if (error.reason == ATA_ERROR_NONE) return;
+    vga_puts("ATA ");
+    if (error.phase == ATA_PHASE_IDENTIFY) vga_puts("identify");
+    else if (error.phase == ATA_PHASE_READ) vga_puts("read");
+    else if (error.phase == ATA_PHASE_WRITE) vga_puts("write");
+    else if (error.phase == ATA_PHASE_FLUSH) vga_puts("flush");
+    else vga_puts("operation");
+    vga_puts(error.reason == ATA_ERROR_TIMEOUT ? " timed out; status " : " failed; status ");
+    console_hex(error.status); vga_putc('\n');
+}
 static void disk_command(const char *args)
 {
     enum disk_result result;
@@ -237,6 +251,7 @@ static void disk_command(const char *args)
         result = disk_verify(&report);
         if (result == DISK_OK || report.slots[0].state != DISK_SLOT_UNKNOWN) {
             report_slots(&report);
+            if (result == DISK_IO_ERROR) report_ata_error();
             vga_puts("Read-only check; RAM filesystem was not changed.\n");
             return;
         }
@@ -275,7 +290,10 @@ static void disk_command(const char *args)
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
     else if (result == DISK_NO_SNAPSHOT) vga_puts(selected_slot >= 0 ?
         "Selected slot invalid or empty.\n" : "No valid saved snapshot found.\n");
-    else if (result == DISK_IO_ERROR) vga_puts("Disk I/O or verification error; previous save may still be available.\n");
+    else if (result == DISK_IO_ERROR) {
+        vga_puts("Disk I/O or verification error; previous save may still be available.\n");
+        report_ata_error();
+    }
     else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
     else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
     else if (equal(args, "save")) vga_puts("RAM filesystem saved to disk.\n");
