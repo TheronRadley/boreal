@@ -2,8 +2,8 @@
 #include "io.h"
 #include <stddef.h>
 
-#define WIDTH 80u
-#define HEIGHT 25u
+#define WIDTH VGA_WIDTH
+#define HEIGHT VGA_HEIGHT
 static volatile uint16_t *const video = (volatile uint16_t *)0xB8000;
 static size_t row, column;
 static uint8_t color = (VGA_BLACK << 4) | VGA_LIGHT_GREY;
@@ -44,6 +44,44 @@ void vga_set_color(uint8_t fg, uint8_t bg)
     color = (uint8_t)(((bg & 15u) << 4) | (fg & 15u));
     for (size_t i = 0; i < WIDTH * HEIGHT; ++i)
         video[i] = (uint16_t)((video[i] & 0xFFu) | ((uint16_t)color << 8));
+}
+
+void vga_set_text_color(uint8_t fg, uint8_t bg)
+{
+    color = (uint8_t)(((bg & 15u) << 4) | (fg & 15u));
+}
+
+uint8_t vga_get_color(void) { return color; }
+
+void vga_draw_cell(unsigned int x, unsigned int y, char c, uint8_t fg, uint8_t bg)
+{
+    if (x >= WIDTH || y >= HEIGHT) return;
+    uint8_t attribute = (uint8_t)(((bg & 15u) << 4) | (fg & 15u));
+    video[y * WIDTH + x] = (uint16_t)(uint8_t)c | ((uint16_t)attribute << 8);
+}
+
+void vga_capture(struct vga_snapshot *snapshot)
+{
+    for (size_t i = 0; i < WIDTH * HEIGHT; ++i) snapshot->cells[i] = video[i];
+    snapshot->row = (uint8_t)row;
+    snapshot->column = (uint8_t)column;
+    snapshot->color = color;
+}
+
+void vga_restore(const struct vga_snapshot *snapshot)
+{
+    for (size_t i = 0; i < WIDTH * HEIGHT; ++i) video[i] = snapshot->cells[i];
+    row = snapshot->row < HEIGHT ? snapshot->row : HEIGHT - 1;
+    column = snapshot->column < WIDTH ? snapshot->column : WIDTH - 1;
+    color = snapshot->color;
+    update_cursor();
+}
+
+void vga_cursor_visible(int visible)
+{
+    outb(0x3D4, 0x0A);
+    uint8_t start = inb(0x3D5);
+    outb(0x3D5, visible ? (uint8_t)(start & ~0x20u) : (uint8_t)(start | 0x20u));
 }
 
 void vga_clear(void)
