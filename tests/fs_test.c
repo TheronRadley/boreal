@@ -27,8 +27,17 @@ int main(void)
     assert(fs_remove("/") < 0);
     assert(fs_remove("../notes") < 0);
     assert(fs_cd("/") == 0);
+    int notes = fs_resolve("/notes"), a = fs_resolve("/notes/a");
+    assert(fs_child_at(0, 0) == notes && fs_child_at(0, 1) == -1);
+    assert(fs_child_at(notes, 0) == a);
+    assert(fs_child_at(notes, 1) == fs_resolve("/notes/sub"));
+    assert(fs_child_at(notes, 2) == fs_resolve("/notes/b"));
+    assert(fs_child_at(notes, 3) == -1);
+    assert(fs_child_at(-1, 0) == -1 && fs_child_at(a, 0) == -1);
+    assert(fs_child_at(0, (unsigned int)-1) == -1);
     fs_list(0, entry); assert(listed == 1);
     assert(fs_remove("/notes/a") == 0);
+    assert(fs_child_at(notes, 0) == fs_resolve("/notes/sub"));
     assert(fs_remove("/notes/b") == 0);
     assert(fs_remove("/notes/sub") == 0);
     assert(fs_remove("/notes") == 0);

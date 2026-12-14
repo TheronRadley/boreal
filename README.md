@@ -43,8 +43,18 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
+Use `files`, or select **Browse files** in the dashboard, to open the read-only
+VGA file browser in the shell's current directory. Up/Down selects an item;
+Enter opens a directory or a scrollable text viewer. Backspace or Left goes to
+the parent directory, and Escape returns to the shell. In the viewer use
+Up/Down to scroll and Escape or Backspace to return to the browser. The browser
+does not change the shell's working directory or modify files. It shows the RAM
+filesystem, not an automatic disk view; file contents are displayed as text
+with non-printable bytes replaced by dots. Use shell commands to edit or save.
+
 ```text
 dashboard               open the text-mode system panel
+files                   browse RAM files in a read-only VGA interface
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 selftest                basic frame and kernel heap tests

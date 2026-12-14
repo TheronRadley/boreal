@@ -11,6 +11,7 @@
 #include "disk.h"
 #include "user.h"
 #include "dashboard.h"
+#include "browser.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -19,7 +20,7 @@
 static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
-    "help", "dashboard", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
+    "help", "dashboard", "files", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
     "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
 };
 
@@ -242,7 +243,7 @@ static void execute(char *line)
     if (*args) { *args++ = '\0'; while (*args == ' ') ++args; }
     if (!*cmd) return;
     if (equal(cmd, "help")) {
-        vga_puts("help dashboard clear echo about version color banner reboot halt\n"
+        vga_puts("help dashboard files clear echo about version color banner reboot halt\n"
                  "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
@@ -255,7 +256,8 @@ static void execute(char *line)
             prompt(); vga_puts(chosen); vga_putc('\n');
             execute(selected);
         }
-    } else if (equal(cmd, "clear")) vga_clear();
+    } else if (equal(cmd, "files")) browser_run();
+    else if (equal(cmd, "clear")) vga_clear();
     else if (equal(cmd, "echo")) { vga_puts(args); vga_putc('\n'); }
     else if (equal(cmd, "about")) vga_puts("Boreal: a 32-bit x86 hobby operating system.\n");
     else if (equal(cmd, "version")) vga_puts("Boreal OS v1.0\n");

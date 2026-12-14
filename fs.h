@@ -22,6 +22,9 @@ const char *fs_name(int node);
 int fs_parent(int node);
 int fs_cwd(void);
 void fs_list(int node, void (*callback)(const char *, int));
+/* Return the zero-based child node, or -1 for invalid input / end of list.
+   Ordering follows node allocation and may change after filesystem mutations. */
+int fs_child_at(int node, unsigned int index);
 void fs_export(uint8_t *out);
 int fs_snapshot_valid(const uint8_t *data);
 int fs_import(const uint8_t *data);

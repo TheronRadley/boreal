@@ -16,7 +16,7 @@ static const struct item items[] = {
     {"About Boreal",      "Learn about this system",        "about"},
     {"Memory",            "Inspect managed physical RAM",   "mem"},
     {"Uptime",            "Show time since boot",            "uptime"},
-    {"List files",        "List the current directory",     "ls"},
+    {"Browse files",      "Explore RAM files (read only)",   "files"},
     {"Current directory", "Print the current path",         "pwd"},
     {"Disk status",       "Check IDE disk (read only)", "disk status"},
     {"Kernel log",        "View messages from boot",        "dmesg"},
