@@ -57,6 +57,9 @@ watch-iso:
 
 test:
 	@mkdir -p build/tests
+	$(PYTHON) tests/help_catalog_test.py
+	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/ui_test.c kernel/ui/help.c kernel/ui/dashboard.c -o build/tests/ui_test
+	./build/tests/ui_test
 	$(HOSTCC) $(CPPFLAGS) -Itests -std=c99 -Wall -Wextra -Werror -DBOREAL_ATA_TEST -DATA_STALLED_POLL_LIMIT=100 tests/ata_test.c kernel/drivers/ata.c -o build/tests/ata_test
 	./build/tests/ata_test
 	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/fs_test.c kernel/fs/fs.c -o build/tests/fs_test

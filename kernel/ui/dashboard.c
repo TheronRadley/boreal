@@ -84,53 +84,55 @@ static void draw(unsigned int selected, int settings_focus, unsigned int theme, 
     draw_text(2, 0, "BOREAL", 8, VGA_WHITE, VGA_BLUE);
     draw_text(11, 0, "SYSTEM DASHBOARD", 25, VGA_LIGHT_CYAN, VGA_BLUE);
     draw_text(64, 0, "tty1  /  x86", 14, VGA_WHITE, VGA_BLUE);
-    box(0, 2, 37, 21);
-    box(38, 2, 42, 21);
-    draw_text(3, 2, " COMMANDS ", 12, VGA_LIGHT_CYAN, VGA_BLACK);
-    draw_text(41, 2, " SYSTEM & SETTINGS ", 21, VGA_LIGHT_CYAN, VGA_BLACK);
-    draw_text(3, 3, "Select an action", 30, VGA_DARK_GREY, VGA_BLACK);
-    /* Reserve rows 5-16 for actions; scroll as the selection grows. */
-    unsigned int top = selected >= 12 ? selected - 11 : 0;
-    for (unsigned int i = top; i < ITEM_COUNT && i < top + 12; ++i) {
-        unsigned int y = 5 + i - top;
+    box(0, 2, 52, 21);
+    box(52, 2, 28, 21);
+    draw_text(3, 2, " ACTIONS ", 10, VGA_LIGHT_CYAN, VGA_BLACK);
+    draw_text(54, 2, " SYSTEM & SETTINGS ", 20, VGA_LIGHT_CYAN, VGA_BLACK);
+    draw_text(3, 3, "QUICK ACTIONS", 22, VGA_DARK_GREY, VGA_BLACK);
+    draw_text(27, 3, "STORAGE & TOOLS", 22, VGA_DARK_GREY, VGA_BLACK);
+    /* Two columns expose every action at once; navigation remains a single
+       predictable list so existing keyboard shortcuts keep working. */
+    for (unsigned int i = 0; i < ITEM_COUNT; ++i) {
+        unsigned int x = i < 7 ? 2 : 26;
+        unsigned int y = 5 + (i < 7 ? i : i - 7);
         int active = !settings_focus && selected == i;
         uint8_t bg = active ? VGA_BLUE : VGA_BLACK;
         uint8_t fg = active ? VGA_WHITE : VGA_LIGHT_GREY;
-        fill(2, y, 33, 1, ' ', fg, bg);
-        draw_text(3, y, active ? ">" : " ", 1, VGA_LIGHT_CYAN, bg);
-        draw_text(5, y, items[i].label, 29, fg, bg);
+        fill(x, y, 23, 1, ' ', fg, bg);
+        draw_text(x + 1, y, active ? ">" : " ", 1, VGA_LIGHT_CYAN, bg);
+        draw_text(x + 3, y, items[i].label, 19, fg, bg);
     }
-    draw_text(3, 17, "SELECTED", 12, VGA_LIGHT_BROWN, VGA_BLACK);
-    draw_text(3, 19, items[selected].description, 31, VGA_WHITE, VGA_BLACK);
-    draw_text(3, 21, "Enter  run selected command", 31, VGA_DARK_GREY, VGA_BLACK);
+    draw_text(3, 14, "SELECTED ACTION", 22, VGA_LIGHT_BROWN, VGA_BLACK);
+    draw_text(3, 16, items[selected].label, 45, VGA_WHITE, VGA_BLACK);
+    draw_text(3, 18, items[selected].description, 45, VGA_LIGHT_GREY, VGA_BLACK);
+    draw_text(3, 20, "Command:", 8, VGA_DARK_GREY, VGA_BLACK);
+    draw_text(12, 20, items[selected].command, 35, VGA_LIGHT_CYAN, VGA_BLACK);
+    draw_text(3, 21, "Enter runs the selected action.", 45, VGA_DARK_GREY, VGA_BLACK);
 
-    draw_text(41, 4, "OVERVIEW", 20, VGA_LIGHT_BROWN, VGA_BLACK);
-    draw_text(41, 6, "System", 15, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_text(59, 6, "Boreal OS v1.0", 19, VGA_WHITE, VGA_BLACK);
-    draw_text(41, 7, "Session", 15, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_text(59, 7, "VGA  /  tty1", 19, VGA_WHITE, VGA_BLACK);
-    draw_text(41, 8, "Free memory", 17, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_number(59, 8, memory_free_frames() * 4);
-    draw_text(70, 8, "KiB", 3, VGA_WHITE, VGA_BLACK);
-    draw_text(41, 9, "Uptime", 17, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_number(59, 9, timer_ticks() / TIMER_HZ);
-    draw_text(70, 9, "sec", 3, VGA_WHITE, VGA_BLACK);
-    draw_text(41, 10, "Storage", 17, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_text(59, 10, fs_has_unsaved_changes() ? "Unsaved changes" : "No RAM changes", 19,
-              fs_has_unsaved_changes() ? VGA_LIGHT_BROWN : VGA_WHITE, VGA_BLACK);
+    draw_text(54, 4, "OVERVIEW", 24, VGA_LIGHT_BROWN, VGA_BLACK);
+    draw_text(54, 6, "System", 11, VGA_LIGHT_GREY, VGA_BLACK);
+    draw_text(65, 6, "Boreal v1.0", 13, VGA_WHITE, VGA_BLACK);
+    draw_text(54, 8, "Free RAM", 11, VGA_LIGHT_GREY, VGA_BLACK);
+    draw_number(65, 8, memory_free_frames() * 4);
+    draw_text(74, 8, "KiB", 3, VGA_WHITE, VGA_BLACK);
+    draw_text(54, 9, "Uptime", 11, VGA_LIGHT_GREY, VGA_BLACK);
+    draw_number(65, 9, timer_ticks() / TIMER_HZ);
+    draw_text(74, 9, "sec", 3, VGA_WHITE, VGA_BLACK);
+    draw_text(54, 11, "RAM nodes", 11, VGA_LIGHT_GREY, VGA_BLACK);
     struct fs_usage usage; fs_get_usage(&usage);
-    draw_text(41, 11, "RAM nodes", 17, VGA_LIGHT_GREY, VGA_BLACK);
-    draw_number(59, 11, usage.nodes);
-    draw_text(62, 11, "/ 32", 4, VGA_WHITE, VGA_BLACK);
-    draw_text(41, 13, "APPEARANCE", 20, VGA_LIGHT_BROWN, VGA_BLACK);
-    draw_text(41, 15, "Terminal theme", 18, VGA_LIGHT_GREY, VGA_BLACK);
+    draw_number(65, 11, usage.nodes);
+    draw_text(68, 11, "/", 1, VGA_WHITE, VGA_BLACK);
+    draw_number(70, 11, FS_MAX_NODES);
+    draw_text(54, 13, fs_has_unsaved_changes() ? "Unsaved changes" : "No RAM changes", 23,
+              fs_has_unsaved_changes() ? VGA_LIGHT_BROWN : VGA_WHITE, VGA_BLACK);
+    draw_text(54, 15, "APPEARANCE", 22, VGA_LIGHT_BROWN, VGA_BLACK);
     uint8_t bg = settings_focus ? VGA_BLUE : VGA_BLACK;
-    fill(59, 15, 18, 1, ' ', VGA_WHITE, bg);
-    draw_text(60, 15, custom ? "Custom" : themes[theme].name, 16, VGA_WHITE, bg);
-    draw_text(41, 17, "Tab / arrows   switch panes", 36, VGA_DARK_GREY, VGA_BLACK);
-    draw_text(41, 18, "Enter / arrows cycle theme", 36, VGA_DARK_GREY, VGA_BLACK);
-    draw_text(41, 19, "Applied when you return", 36, VGA_DARK_GREY, VGA_BLACK);
-    draw_text(41, 21, "Files remain in RAM until saved.", 36, VGA_LIGHT_BROWN, VGA_BLACK);
+    fill(54, 17, 23, 1, ' ', VGA_WHITE, bg);
+    draw_text(55, 17, "Theme:", 6, VGA_LIGHT_GREY, bg);
+    draw_text(62, 17, custom ? "Custom" : themes[theme].name, 14, VGA_WHITE, bg);
+    draw_text(54, 19, "Tab switches pane", 23, VGA_DARK_GREY, VGA_BLACK);
+    draw_text(54, 20, "Enter cycles theme", 23, VGA_DARK_GREY, VGA_BLACK);
+    draw_text(54, 21, "Files need disk save", 23, VGA_LIGHT_BROWN, VGA_BLACK);
     fill(0, 24, VGA_WIDTH, 1, ' ', VGA_WHITE, VGA_BLUE);
     draw_text(2, 24, "UP/DOWN  Select", 18, VGA_WHITE, VGA_BLUE);
     draw_text(23, 24, "TAB  Switch pane", 19, VGA_WHITE, VGA_BLUE);

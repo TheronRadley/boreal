@@ -68,13 +68,21 @@ the downloadable Actions artifact without WSL.
 ## Shell
 
 The shell has a colored `boreal@tty1:/path$` prompt and an 80x25 VGA text
-interface. Type `help` for the complete list. Up/Down navigate the last eight
-commands; Tab completes a unique command name. Editing is currently at the end
-of a line.
+interface. Up/Down navigate the last eight commands; Tab completes a unique
+command name. Editing is currently at the end of a line.
 
-Type `dashboard` for a full-screen, keyboard-driven system panel. Use Up/Down
-to select a command, Enter to run it, Tab or Left/Right to switch panes, and
-Escape to return to the terminal. In the settings pane, Enter or Up/Down cycles
+Type `help`, or choose **Command reference** in the dashboard, to open the
+three-column command reference. Left/Right switches categories and Up/Down
+selects a command. The details panel shows its purpose, syntax, an example and
+relevant safety notes. The reference is read-only: Escape returns to the shell,
+where you can type the command yourself. `disk format erase`, for example, is
+never executed from the reference.
+
+Type `dashboard` for a full-screen, keyboard-driven system panel. Actions are
+arranged in two columns; the selected action's description and exact command
+appear beneath them, alongside a system overview. Use Up/Down to select an
+action, Enter to run it, Tab or Left/Right to switch panes, and Escape to
+return to the terminal. In the settings pane, Enter or Up/Down cycles
 terminal color themes; the selected theme applies when you return. The prior
 terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a

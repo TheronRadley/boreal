@@ -96,6 +96,32 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         stage = "terminal dashboard"
         type_line("echo keepmarker")
         wait_for(lambda: contains_line("keepmarker"))
+        # The help reference is navigable, informative and read-only.
+        type_line("help")
+        wait_for(lambda: contains("COMMAND REFERENCE"))
+        wait_for(lambda: contains("CATEGORIES"))
+        wait_for(lambda: contains("SYNTAX"))
+        key("right")
+        wait_for(lambda: contains("ls [directory]"))
+        for _ in range(7):
+            key("down")
+        wait_for(lambda: contains("cp <source> <destination>"))
+        wait_for(lambda: contains("cp note backup"))
+        key("right")
+        for _ in range(6):
+            key("down")
+        wait_for(lambda: contains("DESTROYS disk and snapshot data!"))
+        key("ret")  # Help must never execute the selected command.
+        wait_for(lambda: contains("COMMAND REFERENCE"))
+        key("esc")
+        wait_for(lambda: contains_line("keepmarker"))
+        type_line("dashboard")
+        wait_for(lambda: contains("SYSTEM DASHBOARD"))
+        wait_for(lambda: contains("Command: help"))
+        key("ret")
+        wait_for(lambda: contains("COMMAND REFERENCE"))
+        key("esc")
+        wait_for(lambda: contains_line("keepmarker"))
         type_line("dashboard")
         wait_for(lambda: contains("SYSTEM DASHBOARD"))
         wait_for(lambda: contains("SYSTEM & SETTINGS"))
