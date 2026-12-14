@@ -29,7 +29,7 @@ static const char shifted[128] = {
 /* One slot is reserved to distinguish full from empty. */
 static volatile char buffer[256];
 static volatile uint8_t head, tail;
-static uint8_t left_shift, right_shift, caps_lock, caps_down, extended;
+static uint8_t left_shift, right_shift, caps_lock, caps_down, extended, left_ctrl, right_ctrl;
 
 static void enqueue(char c)
 {
@@ -43,12 +43,17 @@ static void keyboard_irq(void)
     if (code == 0xE0 || code == 0xE1) { extended = 1; return; }
     if (extended) {
         extended = 0;
-        if (code == 0x48) enqueue(KEY_UP);
+        if (code == 0x1D) right_ctrl = 1;
+        else if (code == 0x9D) right_ctrl = 0;
+        else if (code == 0x48) enqueue(KEY_UP);
         else if (code == 0x50) enqueue(KEY_DOWN);
         else if (code == 0x4B) enqueue(KEY_LEFT);
         else if (code == 0x4D) enqueue(KEY_RIGHT);
+        else if (code == 0x53) enqueue(KEY_DELETE);
         return;
     }
+    if (code == 0x1D) { left_ctrl = 1; return; }
+    if (code == 0x9D) { left_ctrl = 0; return; }
     if (code == 0x2A) { left_shift = 1; return; }
     if (code == 0xAA) { left_shift = 0; return; }
     if (code == 0x36) { right_shift = 1; return; }
@@ -62,6 +67,11 @@ static void keyboard_irq(void)
     if (code & 0x80) return;
 
     char c = normal[code];
+    if (left_ctrl || right_ctrl) {
+        if (c == 'q') enqueue(KEY_CTRL_Q);
+        else if (c == 's') enqueue(KEY_CTRL_S);
+        return;
+    }
     uint8_t shift = left_shift | right_shift;
     if (c >= 'a' && c <= 'z') {
         if (shift ^ caps_lock) c = (char)(c - 'a' + 'A');

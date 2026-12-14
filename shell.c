@@ -12,6 +12,7 @@
 #include "user.h"
 #include "dashboard.h"
 #include "browser.h"
+#include "editor.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,7 +22,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "dashboard", "files", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit"
+    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "rm", "edit", "vedit"
 };
 
 static int equal(const char *a, const char *b)
@@ -244,7 +245,7 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help dashboard files clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit\n"
+                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat rm edit vedit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
@@ -313,6 +314,7 @@ static void execute(char *line)
         int node = fs_resolve(args);
         if ((node < 0 && fs_touch(args) < 0) || fs_write(args, text) < 0) vga_puts("Cannot write file.\n");
     } else if (equal(cmd, "edit")) edit_file(args);
+    else if (equal(cmd, "vedit")) editor_run(args);
     else { vga_puts("Unknown command: "); vga_puts(cmd); vga_putc('\n'); }
 }
 void shell_run(void)

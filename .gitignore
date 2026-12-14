@@ -8,3 +8,5 @@ boreal.iso
 /tests/disk_test
 
 /tests/elf_test
+
+/tests/edit_buffer_test

@@ -69,10 +69,21 @@ cd notes                change directory
 pwd                     print current directory
 write hello Hello world  create or replace a text file
 cat hello               read it
-edit hello              replace it with multiple lines
+edit hello              replace it with multiple lines (line editor)
+vedit hello             open a file in the full-screen VGA editor
 ls                       list the current directory
 rm hello                 remove a file or empty directory
 ```
+
+`vedit <file>` opens an existing text file or starts a new one in a boxed VGA
+editor. Arrow keys move the cursor; typing and Enter insert text, and Backspace
+or Delete removes text. The view scrolls vertically and horizontally. Ctrl-S
+saves to the RAM filesystem; Ctrl-Q quits, asking before discarding unsaved
+changes. A new file is not created until it is saved. Files remain limited to
+1023 bytes, and saving in the editor does **not** save to disk: run `disk save`
+separately when using a dedicated formatted virtual disk. Non-printable bytes
+are shown as dots and preserved unless edited. The older `edit` command remains
+available for line-by-line replacement.
 
 In `edit`, enter replacement lines and finish with a line containing just `.`;
 use `/cancel` on its own line to discard the replacement. `touch` creates an
