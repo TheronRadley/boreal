@@ -79,6 +79,14 @@ int main(void)
     assert(disk_compare(&comparison) == DISK_OK && !comparison.matches);
     assert(fs_write("/docs/note", "original") == 0);
     assert(disk_compare(&comparison) == DISK_OK && comparison.matches);
+    assert(fs_touch("/extra") > 0);
+    assert(disk_compare(&comparison) == DISK_OK && !comparison.matches);
+    assert(fs_remove("/extra") == 0);
+    assert(fs_remove("/docs/note") == 0 && fs_mkdir("/docs/note") > 0);
+    assert(disk_compare(&comparison) == DISK_OK && !comparison.matches);
+    assert(fs_remove("/docs/note") == 0 && fs_touch("/docs/note") > 0);
+    assert(fs_write("/docs/note", "original") == 0);
+    assert(disk_compare(&comparison) == DISK_OK && comparison.matches);
     assert(fs_has_unsaved_changes() && write_operations == compare_writes);
     /* Equivalent trees compare equal even if node allocation order differs. */
     assert(fs_remove("/docs/note") == 0 && fs_mkdir("/spare") > 0);
@@ -220,6 +228,7 @@ int main(void)
     image[second_slot_data][0] ^= 1;
     assert(disk_verify(&report) == DISK_OK && report.newest == 0);
     assert(report.slots[0].state == DISK_SLOT_VALID && report.slots[1].state == DISK_SLOT_INVALID);
+    assert(disk_compare(&comparison) == DISK_OK && comparison.slot == 0 && !comparison.matches);
     assert(fs_write("/docs/note", "scratch") == 0);
     assert(disk_load_slot(1, 1) == DISK_NO_SNAPSHOT && fs_has_unsaved_changes());
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "scratch"));

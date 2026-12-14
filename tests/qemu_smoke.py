@@ -339,6 +339,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 2)
             type_line("disk verify")
             wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 3)
+            type_line("disk compare")
+            wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 4)
             assert Path(disk_path).read_bytes() == original_disk, "unformatted disk was modified"
         else:
             wait_for(lambda: contains("No supported primary IDE disk"))
