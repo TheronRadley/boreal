@@ -23,7 +23,9 @@ static const struct item items[] = {
     {"Verify snapshots",  "Check saved slots (read only)",   "disk verify"},
     {"Kernel log",        "View messages from boot",        "dmesg"},
     {"Boreal banner",     "Print the text logo",            "banner"},
-    {"Clear terminal",    "Clear the terminal display",     "clear"}
+    {"Clear terminal",    "Clear the terminal display",     "clear"},
+    {"Filesystem usage", "Inspect RAM file capacity",      "fsinfo"},
+    {"Compare snapshot", "Compare RAM files (read only)",  "disk compare"}
 };
 struct theme { const char *name; uint8_t fg, bg; };
 static const struct theme themes[] = {
@@ -87,8 +89,10 @@ static void draw(unsigned int selected, int settings_focus, unsigned int theme, 
     draw_text(3, 2, " COMMANDS ", 12, VGA_LIGHT_CYAN, VGA_BLACK);
     draw_text(41, 2, " SYSTEM & SETTINGS ", 21, VGA_LIGHT_CYAN, VGA_BLACK);
     draw_text(3, 3, "Select an action", 30, VGA_DARK_GREY, VGA_BLACK);
-    for (unsigned int i = 0; i < ITEM_COUNT; ++i) {
-        unsigned int y = 5 + i;
+    /* Reserve rows 5-16 for actions; scroll as the selection grows. */
+    unsigned int top = selected >= 12 ? selected - 11 : 0;
+    for (unsigned int i = top; i < ITEM_COUNT && i < top + 12; ++i) {
+        unsigned int y = 5 + i - top;
         int active = !settings_focus && selected == i;
         uint8_t bg = active ? VGA_BLUE : VGA_BLACK;
         uint8_t fg = active ? VGA_WHITE : VGA_LIGHT_GREY;
@@ -114,6 +118,10 @@ static void draw(unsigned int selected, int settings_focus, unsigned int theme, 
     draw_text(41, 10, "Storage", 17, VGA_LIGHT_GREY, VGA_BLACK);
     draw_text(59, 10, fs_has_unsaved_changes() ? "Unsaved changes" : "No RAM changes", 19,
               fs_has_unsaved_changes() ? VGA_LIGHT_BROWN : VGA_WHITE, VGA_BLACK);
+    struct fs_usage usage; fs_get_usage(&usage);
+    draw_text(41, 11, "RAM nodes", 17, VGA_LIGHT_GREY, VGA_BLACK);
+    draw_number(59, 11, usage.nodes);
+    draw_text(62, 11, "/ 32", 4, VGA_WHITE, VGA_BLACK);
     draw_text(41, 13, "APPEARANCE", 20, VGA_LIGHT_BROWN, VGA_BLACK);
     draw_text(41, 15, "Terminal theme", 18, VGA_LIGHT_GREY, VGA_BLACK);
     uint8_t bg = settings_focus ? VGA_BLUE : VGA_BLACK;

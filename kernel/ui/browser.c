@@ -84,6 +84,13 @@ static unsigned int file_text(const char *s, unsigned int skip, unsigned int x,
     }
     return line + (col != 0);
 }
+static void number(unsigned int x, unsigned int y, unsigned int value)
+{
+    char digits[11]; unsigned int count = 0;
+    do { digits[count++] = (char)('0' + value % 10); value /= 10; } while (value);
+    for (unsigned int i = 0; i < count; ++i)
+        vga_draw_cell(x + i, y, digits[count - i - 1], VGA_WHITE, VGA_BLACK);
+}
 static unsigned int child_count(int dir)
 {
     unsigned int count = 0;
@@ -91,7 +98,7 @@ static unsigned int child_count(int dir)
     return count;
 }
 static void draw_browser(int dir, unsigned int selected, unsigned int top, unsigned int count,
-                         const char *status)
+                         const char *status, int clip_mode, const char *clip_name)
 {
     header("FILE BROWSER");
     box(0, 2, 38, 21); box(39, 2, 41, 21);
@@ -108,6 +115,9 @@ static void draw_browser(int dir, unsigned int selected, unsigned int top, unsig
         text(5, 5 + i, fs_is_dir(node) ? "[D]" : "[F]", 3, VGA_LIGHT_BROWN, bg);
         text(9, 5 + i, fs_name(node), 26, VGA_WHITE, bg);
     }
+    text(3, 20, clip_mode == 1 ? "COPY:" : (clip_mode == 2 ? "MOVE:" : "Clipboard: empty"),
+         16, VGA_LIGHT_CYAN, VGA_BLACK);
+    if (clip_mode) text(9, 20, clip_name, 25, VGA_WHITE, VGA_BLACK);
     text(3, 21, "BACKSPACE / LEFT   parent", 32, VGA_LIGHT_BROWN, VGA_BLACK);
     if (count) {
         int node = fs_child_at(dir, selected);
@@ -116,13 +126,16 @@ static void draw_browser(int dir, unsigned int selected, unsigned int top, unsig
         if (fs_is_dir(node)) text(42, 9, "Enter to open directory", 35, VGA_LIGHT_GREY, VGA_BLACK);
         else {
             const char *contents = fs_read(node);
-            text(42, 8, "PREVIEW", 35, VGA_LIGHT_CYAN, VGA_BLACK);
+            text(42, 8, "Bytes:", 6, VGA_LIGHT_GREY, VGA_BLACK);
+            unsigned int size = 0; while (contents[size]) ++size;
+            number(49, 8, size);
+            text(42, 9, "PREVIEW", 35, VGA_LIGHT_CYAN, VGA_BLACK);
             if (!*contents) text(42, 10, "(empty file)", 35, VGA_DARK_GREY, VGA_BLACK);
             else file_text(contents, 0, 42, 10, 35, 9);
             text(42, 21, "Enter read   E edit", 35, VGA_LIGHT_GREY, VGA_BLACK);
         }
     } else text(42, 5, "No item selected", 35, VGA_DARK_GREY, VGA_BLACK);
-    text(2, 23, status ? status : "RAM only; use disk save for persistence.", 76,
+    text(2, 23, status ? status : "C Copy  X Move  P Paste  |  RAM only; disk save persists.", 76,
          VGA_LIGHT_BROWN, VGA_BLACK);
     text(1, 24, "Arrows Move  Enter Open  E Edit  N New  M Dir  R Rename  D Delete  Esc Exit",
          78, VGA_WHITE, VGA_BLUE);
@@ -216,6 +229,9 @@ void browser_run(void)
     unsigned int selected = 0, top = 0;
     const char *status = 0;
     char source[FS_PATH_MAX], target[FS_PATH_MAX], name[FS_NAME_MAX + 1];
+    char clip_path[FS_PATH_MAX], clip_name[FS_NAME_MAX + 1];
+    int clip_mode = 0; /* 1 = copy file; 2 = move file or directory. */
+    clip_path[0] = clip_name[0] = '\0';
     vga_capture(&saved_screen);
     vga_cursor_visible(0);
     for (;;) {
@@ -223,7 +239,7 @@ void browser_run(void)
         if (selected >= count) selected = count ? count - 1 : 0;
         if (selected < top) top = selected;
         if (selected >= top + LIST_ROWS) top = selected - LIST_ROWS + 1;
-        draw_browser(dir, selected, top, count, status);
+        draw_browser(dir, selected, top, count, status, clip_mode, clip_name);
         char key = keyboard_getchar();
         if (key == KEY_ESCAPE) break;
         status = 0;
@@ -239,21 +255,21 @@ void browser_run(void)
             int node = fs_child_at(dir, selected);
             if (fs_is_dir(node)) status = "Select a file to edit.";
             else if (fs_get_path(node, source, sizeof(source)) < 0) status = "Cannot resolve path.";
-            else { editor_run(source); vga_cursor_visible(0); }
+            else { editor_run(source); vga_cursor_visible(0); clip_mode = 0; }
         } else if (key == 'n' || key == 'N' || key == 'm' || key == 'M') {
             int file = key == 'n' || key == 'N';
             if (!ask_name(file ? "New file:" : "New directory:", name)) status = "Cancelled.";
             else if (child_path(dir, name, target, sizeof(target)) < 0) status = "Path too long.";
             else if (fs_resolve(target) >= 0) status = "Name already exists; no changes made.";
             else if (file) {
-                editor_run(target); vga_cursor_visible(0);
+                editor_run(target); vga_cursor_visible(0); clip_mode = 0;
                 int node = fs_resolve(target);
                 if (node >= 0) { select_node(dir, node, &selected); status = "File saved in RAM; use disk save."; }
                 else status = "No file created.";
             } else {
                 int node = fs_mkdir(target);
                 if (node < 0) status = "Cannot create directory (filesystem full or invalid).";
-                else { select_node(dir, node, &selected); status = "Directory created in RAM; use disk save."; }
+                else { clip_mode = 0; select_node(dir, node, &selected); status = "Directory created in RAM; use disk save."; }
             }
         } else if ((key == 'r' || key == 'R') && count) {
             int node = fs_child_at(dir, selected);
@@ -261,13 +277,39 @@ void browser_run(void)
             else if (!ask_name("Rename to:", name)) status = "Cancelled.";
             else if (child_path(dir, name, target, sizeof(target)) < 0) status = "Path too long.";
             else if (fs_move(source, target) < 0) status = "Cannot rename; destination may already exist.";
-            else status = "Renamed in RAM; use disk save.";
+            else { clip_mode = 0; status = "Renamed in RAM; use disk save."; }
         } else if ((key == 'd' || key == 'D') && count) {
             int node = fs_child_at(dir, selected);
             if (fs_get_path(node, source, sizeof(source)) < 0) status = "Cannot resolve path.";
             else if (!confirm_delete()) status = "Delete cancelled.";
             else if (fs_remove(source) < 0) status = "Cannot delete current or nonempty directory.";
-            else status = "Deleted in RAM; use disk save.";
+            else { clip_mode = 0; status = "Deleted in RAM; use disk save."; }
+        } else if ((key == 'c' || key == 'C' || key == 'x' || key == 'X') && count) {
+            int node = fs_child_at(dir, selected);
+            int copy_mode = key == 'c' || key == 'C';
+            if (copy_mode && fs_is_dir(node)) status = "Copy supports files only; X can move directories.";
+            else if (fs_get_path(node, clip_path, sizeof(clip_path)) < 0) status = "Cannot resolve path.";
+            else {
+                const char *p = fs_name(node); unsigned int i = 0;
+                while (p[i] && i < FS_NAME_MAX) { clip_name[i] = p[i]; ++i; }
+                clip_name[i] = '\0'; clip_mode = copy_mode ? 1 : 2;
+                status = copy_mode ? "Copy selected. Open destination and press P." :
+                                     "Move selected. Open destination and press P.";
+            }
+        } else if (key == 'p' || key == 'P') {
+            if (!clip_mode) status = "Clipboard empty; select C copy or X move.";
+            else if (child_path(dir, clip_name, target, sizeof(target)) < 0) status = "Destination path too long.";
+            else if (fs_resolve(clip_path) < 0) { clip_mode = 0; status = "Source no longer exists; clipboard cleared."; }
+            else if (fs_resolve(target) >= 0) status = "Destination exists; no changes made.";
+            else {
+                int moved = clip_mode == 2;
+                int result = moved ? fs_move(clip_path, target) : fs_copy(clip_path, target);
+                if (result < 0) status = "Cannot paste (full, invalid, or directory cycle).";
+                else {
+                    clip_mode = 0; select_node(dir, fs_resolve(target), &selected);
+                    status = moved ? "Moved in RAM; use disk save." : "Copied in RAM; use disk save.";
+                }
+            }
         }
     }
     vga_restore(&saved_screen);

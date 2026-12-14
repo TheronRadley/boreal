@@ -178,6 +178,18 @@ int fs_get_path(int node, char *out, size_t capacity)
     out[pos] = '\0';
     return 0;
 }
+void fs_get_usage(struct fs_usage *usage)
+{
+    if (!usage) return;
+    usage->nodes = usage->files = usage->directories = 0;
+    usage->text_bytes = 0;
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        if (!nodes[i].used) continue;
+        ++usage->nodes;
+        if (nodes[i].dir) ++usage->directories;
+        else { ++usage->files; usage->text_bytes += (uint32_t)length(nodes[i].data); }
+    }
+}
 int fs_has_unsaved_changes(void) { return unsaved; }
 void fs_mark_saved(void) { unsaved = 0; }
 void fs_mark_unsaved(void) { unsaved = 1; }
@@ -251,6 +263,34 @@ int fs_snapshot_valid(const uint8_t *data)
             if (a[0] != 1 || a[1] != 1) return 0;
             ancestor = snapshot_parent(a);
         }
+    }
+    return 1;
+}
+int fs_snapshot_matches(const uint8_t *data)
+{
+    if (!data || !fs_snapshot_valid(data)) return 0;
+    unsigned int live_count = 0, saved_count = 0;
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        if (nodes[i].used) ++live_count;
+        if (data[i * FS_SNAPSHOT_RECORD]) ++saved_count;
+    }
+    if (live_count != saved_count) return 0;
+    for (unsigned int i = 1; i < FS_MAX_NODES; ++i) {
+        const uint8_t *record = data + i * FS_SNAPSHOT_RECORD;
+        if (!record[0]) continue;
+        unsigned int chain[FS_MAX_NODES], depth = 0, current = i;
+        while (current) {
+            chain[depth++] = current;
+            current = snapshot_parent(data + current * FS_SNAPSHOT_RECORD);
+        }
+        int live = 0;
+        while (depth) {
+            const uint8_t *part = data + chain[--depth] * FS_SNAPSHOT_RECORD;
+            live = child(live, (const char *)part + 4);
+            if (live < 0 || nodes[live].dir != part[1]) return 0;
+        }
+        if (!nodes[live].dir && !equal(nodes[live].data,
+                (const char *)record + 4 + FS_NAME_MAX + 1)) return 0;
     }
     return 1;
 }

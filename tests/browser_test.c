@@ -1,8 +1,8 @@
-#include "../browser.h"
-#include "../editor.h"
-#include "../fs.h"
-#include "../keyboard.h"
-#include "../vga.h"
+#include "browser.h"
+#include "editor.h"
+#include "fs.h"
+#include "keyboard.h"
+#include "vga.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -79,5 +79,43 @@ int main(void)
     fs_mark_saved();
     run("moverflow\n\033");
     assert(fs_resolve("/overflow") < 0 && !fs_has_unsaved_changes());
+    /* Clipboard copies files between directories without overwriting. */
+    fs_init();
+    assert(fs_mkdir("/a") > 0 && fs_mkdir("/b") > 0);
+    assert(fs_touch("/a/doc") > 0 && fs_write("/a/doc", "source") == 0);
+    assert(fs_touch("/b/doc") > 0 && fs_write("/b/doc", "protected") == 0);
+    assert(fs_mkdir("/a/sub") > 0);
+    fs_mark_saved();
+    run("\n" "c" "\b" "\201" "\n" "p" "\033");
+    assert(!fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/b/doc")), "protected"));
+    assert(fs_remove("/b/doc") == 0);
+    fs_mark_saved();
+    run("\n" "c" "\b" "\201" "\n" "pp" "\033");
+    assert(fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/a/doc")), "source"));
+    assert(!strcmp(fs_read(fs_resolve("/b/doc")), "source"));
+    /* Move the subdirectory; cutting is non-destructive until pasting. */
+    run("\n" "\201" "x" "\b" "\201" "\n" "p" "\033");
+    assert(fs_resolve("/a/sub") < 0 && fs_is_dir(fs_resolve("/b/sub")));
+    /* Editing invalidates a pending clipboard entry, even if edit is cancelled. */
+    edit_cancel = 1;
+    assert(fs_remove("/b/doc") == 0);
+    fs_mark_saved();
+    run("\n" "c" "e" "\b" "\201" "\n" "p" "\033");
+    assert(fs_resolve("/b/doc") < 0 && !fs_has_unsaved_changes());
+    /* A directory cannot be copied or moved into its own subtree. */
+    fs_init(); assert(fs_mkdir("/tree") > 0 && fs_mkdir("/tree/child") > 0);
+    fs_mark_saved();
+    run("c" "x" "\n" "\n" "p" "\033");
+    assert(fs_is_dir(fs_resolve("/tree/child")) && !fs_has_unsaved_changes());
+    /* A full filesystem does not create a partial copy. */
+    fs_init(); assert(fs_mkdir("/dest") > 0);
+    for (int i = 0; i < FS_MAX_NODES - 2; ++i) {
+        snprintf(name, sizeof(name), "/f%02d", i); assert(fs_touch(name) > 0);
+    }
+    fs_mark_saved();
+    run("\201" "c" "\200" "\n" "p" "\033");
+    assert(fs_resolve("/dest/f00") < 0 && !fs_has_unsaved_changes());
     puts("VGA file manager interaction tests passed");
 }

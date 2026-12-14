@@ -110,6 +110,23 @@ enum disk_result disk_verify(struct disk_report *report)
     return DISK_OK;
 }
 
+enum disk_result disk_compare(struct disk_comparison *comparison)
+{
+    if (!comparison) return DISK_IO_ERROR;
+    struct disk_report report;
+    enum disk_result result = disk_verify(&report);
+    if (result != DISK_OK) return result;
+    if (report.newest < 0) return DISK_NO_SNAPSHOT;
+    unsigned int slot = (unsigned int)report.newest;
+    uint32_t generation;
+    if (read_slot(slot, &generation) != 1 || generation != report.slots[slot].generation)
+        return DISK_IO_ERROR;
+    comparison->slot = slot;
+    comparison->generation = generation;
+    comparison->matches = fs_snapshot_matches(snapshot);
+    return DISK_OK;
+}
+
 enum disk_result disk_save(void)
 {
     enum disk_result result = disk_status();

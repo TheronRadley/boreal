@@ -1,16 +1,16 @@
+# Intermediate build outputs; the root boreal.iso is intentionally tracked.
+/build/
 *.o
 *.d
+__pycache__/
+*.pyc
+# Legacy local build output from older versions.
 boreal.bin
-boreal.iso
 /iso/
 /tests/fs_test
-
 /tests/disk_test
-
 /tests/elf_test
-
 /tests/edit_buffer_test
-
 /tests/fs_ops_test
-
 /tests/browser_test
+/tests/ata_test

@@ -9,6 +9,10 @@
 #define FS_SNAPSHOT_RECORD (4u + FS_NAME_MAX + 1u + FS_FILE_MAX + 1u)
 #define FS_SNAPSHOT_SIZE (FS_MAX_NODES * FS_SNAPSHOT_RECORD)
 
+struct fs_usage {
+    unsigned int nodes, files, directories;
+    uint32_t text_bytes;
+};
 /* A bounded in-memory filesystem. Persistence is explicit via disk save/load. */
 void fs_init(void);
 int fs_resolve(const char *path);
@@ -27,6 +31,8 @@ int fs_parent(int node);
 int fs_cwd(void);
 /* Absolute path for a live node. Failure leaves the output untouched. */
 int fs_get_path(int node, char *out, size_t capacity);
+/* Counts include root and exclude unused nodes. This is RAM usage, not disk space. */
+void fs_get_usage(struct fs_usage *usage);
 /* Conservative change flag: clean means no mutations since boot or the last
    successful disk save/load, not proof that a disk backup exists. */
 int fs_has_unsaved_changes(void);
@@ -38,5 +44,7 @@ void fs_list(int node, void (*callback)(const char *, int));
 int fs_child_at(int node, unsigned int index);
 void fs_export(uint8_t *out);
 int fs_snapshot_valid(const uint8_t *data);
+/* Logical tree comparison; ignores node allocation order and unused padding. */
+int fs_snapshot_matches(const uint8_t *data);
 int fs_import(const uint8_t *data);
 #endif

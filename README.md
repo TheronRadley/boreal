@@ -12,21 +12,58 @@ artifact on each push. Download it from the workflow run, unzip it, and attach
 leave EFI disabled, and boot from the optical drive. You do not need WSL to run
 an ISO built by GitHub. Artifacts may expire according to repository settings.
 
+## Project layout
+
+```text
+boreal.iso             Latest successfully built bootable image (project root)
+boot/                  GRUB configuration and kernel linker script
+include/               Freestanding kernel headers
+kernel/arch/x86/       x86 boot, interrupts, paging, timer and task setup
+kernel/core/           Kernel entry and shared low-level code
+kernel/drivers/        IDE, keyboard and VGA drivers
+kernel/fs/             RAM filesystem and disk snapshots
+kernel/mm/             Physical memory management
+kernel/program/        User programs and ELF support
+kernel/ui/             VGA dashboard, shell, browser and editor
+examples/              Example user programs
+tests/                 Host unit tests and QEMU smoke tests
+tools/                 Development helpers
+build/                 Generated objects and ISO staging (not tracked)
+.github/workflows/     Automated build, testing and ISO publishing
+```
+
 ## Build and test
 
 On Debian/Ubuntu install `build-essential gcc-multilib nasm grub-pc-bin
 grub-common xorriso mtools` (and `qemu-system-x86` for the smoke test), then:
 
 ```sh
-make                 # freestanding 32-bit kernel: boreal.bin
-make test            # host filesystem unit tests
-make iso             # GRUB bootable boreal.iso
-make run             # boot the ISO in QEMU with a display
-python3 tests/qemu_smoke.py  # automated headless ISO boot and shell tests
+make                 # build or update the root boreal.iso
+make iso             # same, rebuild only when its inputs change
+make watch-iso       # keep rebuilding after source edits; Ctrl-C stops watching
+make test            # native host unit tests
+make run             # rebuild if necessary, then boot in QEMU
+python3 tests/qemu_smoke.py         # headless boot without a disk
+python3 tests/qemu_smoke.py --disk  # also exercise a disposable virtual disk
+make clean           # remove intermediates, keep boreal.iso
+make distclean       # also remove boreal.iso
 ```
 
 The Makefile uses an `i686-elf` cross-toolchain when available, otherwise GCC
-and binutils with 32-bit flags. `make test` uses a native host C compiler.
+and binutils with 32-bit flags. `make test` uses a native host C compiler. Local
+automatic rebuilding happens only while `make watch-iso` is running; otherwise
+run `make` after editing. A failed build leaves the previous ISO in place, so
+it may be stale until a successful rebuild.
+
+On each branch push, GitHub Actions builds and tests the current source, uploads
+an ISO artifact, and commits the resulting root `boreal.iso` back to the same
+branch. This requires Actions to have **contents write** permission and the
+branch to allow the bot to push. If the branch advances during a build, that
+run skips publishing instead of overwriting newer work; the later push triggers
+its own build. Pull the bot's ISO commit before pushing further changes. A
+failed build or blocked bot push means the checked-in ISO can be older than the
+source; consult the workflow run before using it. Windows users can still use
+the downloadable Actions artifact without WSL.
 
 ## Shell
 
@@ -56,18 +93,26 @@ The browser can also manage RAM files using these keys:
 - **N** names a new file and opens the editor. No file is created until Ctrl-S.
 - **M** creates a directory; **R** renames the selected entry.
 - **D** asks for confirmation before deleting a file or empty directory.
+- **C** selects a file for copying; **X** selects a file or directory to move.
+  Navigate into the destination directory and press **P** to paste there.
 
 Enter accepts a name and Escape cancels the name prompt. New names can contain
 spaces, but not slashes or leading/trailing spaces; they are limited to 31
 characters. Existing names are never overwritten by creation or rename. These
 actions modify **RAM only** and do not change the shell's working directory.
-Use `disk save` separately to persist changes on a dedicated formatted disk.
+The clipboard is single-use: copying or moving does not overwrite an existing
+name, and moving a directory into itself or a descendant is refused. Selecting
+X does not remove anything until a successful paste. The clipboard clears after
+a successful paste, after other file changes or opening the editor, and when
+you leave the browser. Use `disk save` separately to persist changes on a
+dedicated formatted disk.
 
 ```text
 dashboard               open the text-mode system panel
 files                   browse and manage RAM files in VGA text mode
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
+fsinfo                  RAM node counts and total text bytes
 selftest                basic frame and kernel heap tests
 dmesg                   boot log
 run hello               run a built-in ring-3 demonstration
@@ -194,6 +239,7 @@ There is no undo and no protection from choosing the wrong disk.
 ```text
 disk status             # inspect disk and RAM change status; never writes
 disk verify             # read-only validation of both snapshot slots
+disk compare            # compare RAM files with newest valid snapshot
 disk load 0             # explicitly load valid slot 0 into RAM
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
@@ -225,8 +271,14 @@ does not guarantee survival of power loss or hardware failure. `disk verify` rea
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be
 read, the newest slot cannot be determined. This check is not a backup and does
-not repair data or guarantee future disk reliability. To recover a specific
-version, inspect `disk verify` and run `disk load 0` or `disk load 1`; these
+not repair data or guarantee future disk reliability. `disk compare` validates
+both slots, then compares the newest valid snapshot's directory tree, names and
+file contents with RAM. It does not write, load, or change the RAM change flag;
+node allocation order and the current directory do not affect the comparison.
+The command fails if either slot cannot be read, if there is no valid snapshot,
+or if the selected snapshot becomes invalid or its generation changes during the check. A match is not a backup
+or a guarantee of future reliability. The dashboard also provides this read-only
+action. To recover a specific version, inspect `disk verify` and run `disk load 0` or `disk load 1`; these
 validate that exact slot and never fall back to the other one. If RAM has
 unsaved changes, save first or explicitly use `disk load 0 discard` (or
 `disk load 1 discard`). Loading never writes to disk. After loading an older
@@ -236,6 +288,15 @@ want them to become the newest snapshot. Only two slots are retained and later
 saves overwrite the older slot. Snapshot recovery is
 experimental and best-effort, not a guarantee against power loss or faulty
 storage. Back up anything important outside Boreal.
+
+The IDE driver polls with a five-second PIT-based timeout per operation, plus
+a finite fallback if timer interrupts stop. When an ATA polling failure is
+available, disk errors show the operation, timeout or status failure, and the
+last status byte to aid diagnosis. A timeout does not prove which layer failed,
+and these checks do not make experimental persistence reliable.
+
+`fsinfo` and the dashboard's RAM node count report in-memory usage, not free
+space on the virtual disk. The file manager shows each selected file's length.
 
 The filesystem is bounded to 32 nodes including root, 31 characters per name,
 and 1023 bytes per file. Its on-disk format is Boreal-specific, not FAT or ext,

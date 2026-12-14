@@ -9,6 +9,7 @@
 #include "log.h"
 #include "paging.h"
 #include "disk.h"
+#include "ata.h"
 #include "user.h"
 #include "dashboard.h"
 #include "browser.h"
@@ -22,7 +23,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "dashboard", "files", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
+    "uptime", "mem", "fsinfo", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
 };
 
 static int equal(const char *a, const char *b)
@@ -228,6 +229,19 @@ static void report_slots(const struct disk_report *report)
     else if (report->newest < 0) vga_puts("No valid snapshot found.\n");
     else { vga_puts("Newest valid slot: "); console_u32((uint32_t)report->newest); vga_putc('\n'); }
 }
+static void report_ata_error(void)
+{
+    struct ata_error error; ata_last_error(&error);
+    if (error.reason == ATA_ERROR_NONE) return;
+    vga_puts("ATA ");
+    if (error.phase == ATA_PHASE_IDENTIFY) vga_puts("identify");
+    else if (error.phase == ATA_PHASE_READ) vga_puts("read");
+    else if (error.phase == ATA_PHASE_WRITE) vga_puts("write");
+    else if (error.phase == ATA_PHASE_FLUSH) vga_puts("flush");
+    else vga_puts("operation");
+    vga_puts(error.reason == ATA_ERROR_TIMEOUT ? " timed out; status " : " failed; status ");
+    console_hex(error.status); vga_putc('\n');
+}
 static void disk_command(const char *args)
 {
     enum disk_result result;
@@ -237,7 +251,19 @@ static void disk_command(const char *args)
         result = disk_verify(&report);
         if (result == DISK_OK || report.slots[0].state != DISK_SLOT_UNKNOWN) {
             report_slots(&report);
+            if (result == DISK_IO_ERROR) report_ata_error();
             vga_puts("Read-only check; RAM filesystem was not changed.\n");
+            return;
+        }
+    } else if (equal(args, "compare")) {
+        struct disk_comparison comparison;
+        result = disk_compare(&comparison);
+        if (result == DISK_OK) {
+            vga_puts("Newest snapshot: slot "); console_u32(comparison.slot);
+            vga_puts(", generation "); console_u32(comparison.generation); vga_putc('\n');
+            vga_puts(comparison.matches ? "RAM files match the newest snapshot.\n" :
+                                       "RAM files differ from the newest snapshot.\n");
+            vga_puts("Read-only comparison; RAM change flag unchanged.\n");
             return;
         }
     } else if (equal(args, "status")) result = disk_status();
@@ -250,7 +276,7 @@ static void disk_command(const char *args)
     } else if (equal(args, "load 1") || equal(args, "load 1 discard")) {
         selected_slot = 1; result = disk_load_slot(1, equal(args, "load 1 discard"));
     } else {
-        vga_puts("disk status | disk verify | disk save | disk load [discard]\n"
+        vga_puts("disk status | disk verify | disk compare | disk save | disk load [discard]\n"
                  "disk load <0|1> [discard] | disk format erase (destructive)\n"
                  "WARNING: format destroys data on the primary IDE master.\n"
                  "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");
@@ -264,7 +290,10 @@ static void disk_command(const char *args)
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
     else if (result == DISK_NO_SNAPSHOT) vga_puts(selected_slot >= 0 ?
         "Selected slot invalid or empty.\n" : "No valid saved snapshot found.\n");
-    else if (result == DISK_IO_ERROR) vga_puts("Disk I/O or verification error; previous save may still be available.\n");
+    else if (result == DISK_IO_ERROR) {
+        vga_puts("Disk I/O or verification error; previous save may still be available.\n");
+        report_ata_error();
+    }
     else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
     else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
     else if (equal(args, "save")) vga_puts("RAM filesystem saved to disk.\n");
@@ -280,7 +309,7 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help dashboard files clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat cp mv rm edit vedit\n"
+                 "uptime mem fsinfo dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat cp mv rm edit vedit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
@@ -324,6 +353,15 @@ static void execute(char *line)
         vga_puts("Free / managed physical memory: "); console_u32(memory_free_frames() * 4);
         vga_puts(" / "); console_u32(memory_total_frames() * 4);
         vga_puts(" KiB (first 128 MiB, excluding kernel and reserved regions)\n");
+    } else if (equal(cmd, "fsinfo")) {
+        if (*args) { vga_puts("Usage: fsinfo\n"); return; }
+        struct fs_usage usage; fs_get_usage(&usage);
+        vga_puts("RAM nodes: "); console_u32(usage.nodes); vga_puts(" / "); console_u32(FS_MAX_NODES);
+        vga_puts(" (root included)\nFiles: "); console_u32(usage.files);
+        vga_puts("  Directories: "); console_u32(usage.directories);
+        vga_puts("  Text bytes: "); console_u32(usage.text_bytes);
+        vga_puts("\nMaximum per file: "); console_u32(FS_FILE_MAX);
+        vga_puts(" bytes; persistence is manual.\n");
     } else if (equal(cmd, "run")) user_run_builtin(args);
     else if (equal(cmd, "parallel")) user_run_parallel(args);
     else if (equal(cmd, "runhex")) user_run_hex(args);

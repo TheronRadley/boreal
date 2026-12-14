@@ -87,12 +87,20 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
 
         stage = "initial boot"
         wait_for(lambda: contains("boreal@tty1:/$ "))
+        stage = "RAM filesystem usage"
+        type_line("fsinfo")
+        wait_for(lambda: contains("RAM nodes: 1 / 32 (root included)"))
+        wait_for(lambda: contains("Files: 0  Directories: 1  Text bytes: 0"))
+        type_line("fsinfo extra")
+        wait_for(lambda: contains("Usage: fsinfo"))
         stage = "terminal dashboard"
         type_line("echo keepmarker")
         wait_for(lambda: contains_line("keepmarker"))
         type_line("dashboard")
         wait_for(lambda: contains("SYSTEM DASHBOARD"))
         wait_for(lambda: contains("SYSTEM & SETTINGS"))
+        wait_for(lambda: contains("RAM nodes"))
+        wait_for(lambda: contains("Filesystem usage"))
         # CP437 border and highlighted selection should be present in VGA memory.
         cells = screen_data()
         assert cells[(2 * 80) * 2] == 0xC9, "dashboard border missing"
@@ -158,6 +166,27 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("Discard unsaved changes?")); key("y")
         wait_for(lambda: contains("FILE BROWSER")); wait_for(lambda: contains("xtopmarker"))
         assert "yxtopmarker" not in screen(), "discarded editor changes persisted"
+        wait_for(lambda: contains("Bytes: 58"))
+        # Copy a file into an empty directory, reject collisions, and ensure
+        # deletion invalidates the single-use clipboard.
+        key("c"); wait_for(lambda: contains("Copy selected."))
+        key("down"); key("ret"); wait_for(lambda: contains("/vault/empty"))
+        key("p"); wait_for(lambda: contains("Copied in RAM; use disk save."))
+        wait_for(lambda: contains("xtopmarker"))
+        key("c"); wait_for(lambda: contains("Copy selected."))
+        key("p"); wait_for(lambda: contains("Destination exists; no changes made."))
+        key("d"); wait_for(lambda: contains("Delete selected entry from RAM?")); key("y")
+        wait_for(lambda: contains("Deleted in RAM; use disk save."))
+        key("p"); wait_for(lambda: contains("Clipboard empty; select C copy or X move."))
+        key("backspace"); wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/vault")
+        # Move a file into the child and back without changing shell cwd.
+        key("x"); wait_for(lambda: contains("Move selected."))
+        key("down"); key("ret"); wait_for(lambda: contains("/vault/empty"))
+        key("p"); wait_for(lambda: contains("Moved in RAM; use disk save."))
+        key("x"); wait_for(lambda: contains("Move selected."))
+        key("backspace"); wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/vault")
+        key("p"); wait_for(lambda: contains("Moved in RAM; use disk save."))
+        wait_for(lambda: contains("xtopmarker"))
         # Reject invalid and existing names without changing the filesystem.
         key("n"); wait_for(lambda: contains("New file:")); key("ret")
         wait_for(lambda: contains("Invalid name")); key("slash")
@@ -310,6 +339,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 2)
             type_line("disk verify")
             wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 3)
+            type_line("disk compare")
+            wait_for(lambda: screen().count("Disk is not formatted for Boreal") >= 4)
             assert Path(disk_path).read_bytes() == original_disk, "unformatted disk was modified"
         else:
             wait_for(lambda: contains("No supported primary IDE disk"))
@@ -319,6 +350,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("Unsaved RAM changes:"))
             type_line("disk load discard")
             wait_for(lambda: screen().count("No supported primary IDE disk") >= 3)
+            type_line("disk compare")
+            wait_for(lambda: screen().count("No supported primary IDE disk") >= 4)
         stage = "filesystem"
         type_line("mkdir docs")
         type_line("cd docs")
@@ -351,8 +384,14 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("TEXT EDITOR"))
         for char in "guicontent": key(char)
         key("ctrl-s"); wait_for(lambda: contains("Saved in RAM")); key("ctrl-q")
-        wait_for(lambda: contains("File saved in RAM; use disk save.")); key("esc")
+        wait_for(lambda: contains("File saved in RAM; use disk save."))
+        key("c"); wait_for(lambda: contains("Copy selected."))
+        key("up"); key("ret"); wait_for(lambda: contains("/docs/archive"))
+        key("p"); wait_for(lambda: contains("Copied in RAM; use disk save."))
+        key("esc")
         type_line("cat guinote"); wait_for(lambda: contains_line("guicontent"))
+        type_line("cat archive/guinote")
+        wait_for(lambda: screen().count("guicontent") >= 2)
         stage = "editor"
         type_line("edit note")
         wait_for(lambda: contains("Enter replacement text"))
@@ -437,6 +476,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("Slot 0: invalid or empty"))
             wait_for(lambda: contains("Slot 1: invalid or empty"))
             wait_for(lambda: contains("No valid snapshot found."))
+            type_line("disk compare")
+            wait_for(lambda: contains("No valid saved snapshot found."))
             type_line("disk load 1 discard")
             wait_for(lambda: contains("Selected slot invalid or empty."))
             type_line("disk save")
@@ -450,6 +491,9 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("Slot 1: valid, generation 2"))
             wait_for(lambda: contains("Newest valid slot: 1"))
             disk_after_save = Path(disk_path).read_bytes()
+            type_line("disk compare")
+            wait_for(lambda: contains("RAM files match the newest snapshot."))
+            assert Path(disk_path).read_bytes() == disk_after_save, "compare modified disk"
             type_line("dashboard")
             wait_for(lambda: contains("Verify snapshots"))
             for _ in range(7):
@@ -457,10 +501,20 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("ret")
             wait_for(lambda: screen().count("Newest valid slot: 1") >= 2)
             assert Path(disk_path).read_bytes() == disk_after_save, "dashboard verify modified disk"
+            type_line("dashboard")
+            wait_for(lambda: contains("SYSTEM DASHBOARD"))
+            for _ in range(12):
+                key("down")
+            wait_for(lambda: contains("Compare snapshot"))
+            key("ret")
+            wait_for(lambda: screen().count("RAM files match the newest snapshot.") >= 2)
+            assert Path(disk_path).read_bytes() == disk_after_save, "dashboard compare modified disk"
             type_line("clear")
             type_line("disk status")
             wait_for(lambda: contains("RAM filesystem: no changes since boot or last save/load."))
             type_line("write note ramchange")
+            type_line("disk compare")
+            wait_for(lambda: contains("RAM files differ from the newest snapshot."))
             type_line("disk verify")
             wait_for(lambda: contains("Newest valid slot: 1"))
             assert Path(disk_path).read_bytes() == disk_after_save, "verify modified disk"
@@ -478,6 +532,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             type_line("disk load 0 discard")
             wait_for(lambda: contains("Disk snapshot loaded; RAM filesystem replaced."))
             type_line("clear")
+            type_line("disk compare")
+            wait_for(lambda: contains("RAM files differ from the newest snapshot."))
             type_line("cat /docs/revision")
             wait_for(lambda: contains("File not found."))
             type_line("cat /docs/note")
@@ -497,6 +553,17 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains_line("updatedx"))
             type_line("disk status")
             wait_for(lambda: contains("RAM filesystem: no changes since boot or last save/load."))
+            # Exercise repeated format/write/flush/read cycles on this disposable
+            # QEMU disk. A previous run hit an intermittent format I/O error.
+            stage = "repeated disk format and save"
+            for _ in range(3):
+                type_line("clear")
+                type_line("disk format erase")
+                wait_for(lambda: contains("Disk formatted; previous contents destroyed."))
+                type_line("disk save")
+                wait_for(lambda: contains("RAM filesystem saved to disk."))
+                type_line("disk compare")
+                wait_for(lambda: contains("RAM files match the newest snapshot."))
         stage = "reset and volatility"
         command("system_reset")
         wait_for(lambda: contains("RAM files are lost unless saved with disk save."))
@@ -514,6 +581,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains_line("hello"))
             type_line("cat /docs/guinote")
             wait_for(lambda: contains_line("guicontent"))
+            type_line("cat /docs/archive/guinote")
+            wait_for(lambda: screen().count("guicontent") >= 2)
         stage = "explicit shutdown and restart"
         type_line("write /volatile temp")
         type_line("clear")

@@ -1,4 +1,4 @@
-#include "../edit_buffer.h"
+#include "edit_buffer.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

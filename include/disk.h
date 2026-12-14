@@ -14,6 +14,10 @@ struct disk_report {
 enum disk_result disk_status(void);
 /* Read-only: validates both slot payloads. It does not load or repair them. */
 enum disk_result disk_verify(struct disk_report *report);
+struct disk_comparison { unsigned int slot; uint32_t generation; int matches; };
+/* Compare logical RAM files with the newest validated snapshot; no writes,
+   imports or dirty-flag changes. Output is set only on success. */
+enum disk_result disk_compare(struct disk_comparison *comparison);
 enum disk_result disk_format(void);
 enum disk_result disk_save(void);
 /* With discard_changes == 0, refuse to replace a modified RAM filesystem. */

@@ -1,4 +1,4 @@
-#include "../fs.h"
+#include "fs.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +13,10 @@ static void unchanged(void)
 int main(void)
 {
     fs_init();
+    struct fs_usage usage;
+    fs_get_usage(&usage);
+    assert(usage.nodes == 1 && usage.directories == 1 && usage.files == 0 && usage.text_bytes == 0);
+    fs_get_usage(NULL);
     assert(fs_mkdir("/alpha") > 0);
     assert(fs_mkdir("/alpha/sub") > 0);
     assert(fs_mkdir("/dest") > 0);
@@ -20,6 +24,9 @@ int main(void)
     assert(fs_write("/alpha/sub/file", "original\ntext") == 0);
     assert(fs_touch("/dest/existing") > 0);
     assert(fs_write("/dest/existing", "protected") == 0);
+    fs_get_usage(&usage);
+    assert(usage.nodes == 6 && usage.directories == 4 && usage.files == 2);
+    assert(usage.text_bytes == strlen("original\ntext") + strlen("protected"));
     assert(fs_cd("/alpha/sub") == 0);
     int original_cwd = fs_cwd();
     char path[FS_PATH_MAX];
@@ -53,6 +60,9 @@ int main(void)
     assert(fs_move("file", "/alpha/sub/./file") == 0); /* Same node: no-op. */
     assert(fs_cwd() == original_cwd); unchanged();
     assert(fs_copy("file", "/dest/duplicate") == 0 && fs_has_unsaved_changes());
+    fs_get_usage(&usage);
+    assert(usage.nodes == 7 && usage.files == 3 && usage.directories == 4);
+    assert(usage.text_bytes == 2 * strlen("original\ntext") + strlen("protected"));
     assert(!strcmp(fs_read(fs_resolve("/dest/duplicate")), "original\ntext"));
     assert(fs_write("/dest/duplicate", "changed") == 0);
     assert(!strcmp(fs_read(fs_resolve("file")), "original\ntext"));
@@ -79,6 +89,9 @@ int main(void)
     }
     assert(fs_write("/f00", "full") == 0);
     fs_mark_saved(); fs_export(before);
+    fs_get_usage(&usage);
+    assert(usage.nodes == FS_MAX_NODES && usage.files == FS_MAX_NODES - 1 && usage.directories == 1);
+    assert(usage.text_bytes == 4 && !fs_has_unsaved_changes());
     assert(fs_copy("/f00", "/extra") < 0); unchanged();
     assert(fs_move("/f00", "/renamed") == 0);
     assert(fs_has_unsaved_changes() && fs_resolve("/f00") < 0);
