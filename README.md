@@ -12,21 +12,58 @@ artifact on each push. Download it from the workflow run, unzip it, and attach
 leave EFI disabled, and boot from the optical drive. You do not need WSL to run
 an ISO built by GitHub. Artifacts may expire according to repository settings.
 
+## Project layout
+
+```text
+boreal.iso             Latest successfully built bootable image (project root)
+boot/                  GRUB configuration and kernel linker script
+include/               Freestanding kernel headers
+kernel/arch/x86/       x86 boot, interrupts, paging, timer and task setup
+kernel/core/           Kernel entry and shared low-level code
+kernel/drivers/        IDE, keyboard and VGA drivers
+kernel/fs/             RAM filesystem and disk snapshots
+kernel/mm/             Physical memory management
+kernel/program/        User programs and ELF support
+kernel/ui/             VGA dashboard, shell, browser and editor
+examples/              Example user programs
+tests/                 Host unit tests and QEMU smoke tests
+tools/                 Development helpers
+build/                 Generated objects and ISO staging (not tracked)
+.github/workflows/     Automated build, testing and ISO publishing
+```
+
 ## Build and test
 
 On Debian/Ubuntu install `build-essential gcc-multilib nasm grub-pc-bin
 grub-common xorriso mtools` (and `qemu-system-x86` for the smoke test), then:
 
 ```sh
-make                 # freestanding 32-bit kernel: boreal.bin
-make test            # host filesystem unit tests
-make iso             # GRUB bootable boreal.iso
-make run             # boot the ISO in QEMU with a display
-python3 tests/qemu_smoke.py  # automated headless ISO boot and shell tests
+make                 # build or update the root boreal.iso
+make iso             # same, rebuild only when its inputs change
+make watch-iso       # keep rebuilding after source edits; Ctrl-C stops watching
+make test            # native host unit tests
+make run             # rebuild if necessary, then boot in QEMU
+python3 tests/qemu_smoke.py         # headless boot without a disk
+python3 tests/qemu_smoke.py --disk  # also exercise a disposable virtual disk
+make clean           # remove intermediates, keep boreal.iso
+make distclean       # also remove boreal.iso
 ```
 
 The Makefile uses an `i686-elf` cross-toolchain when available, otherwise GCC
-and binutils with 32-bit flags. `make test` uses a native host C compiler.
+and binutils with 32-bit flags. `make test` uses a native host C compiler. Local
+automatic rebuilding happens only while `make watch-iso` is running; otherwise
+run `make` after editing. A failed build leaves the previous ISO in place, so
+it may be stale until a successful rebuild.
+
+On each branch push, GitHub Actions builds and tests the current source, uploads
+an ISO artifact, and commits the resulting root `boreal.iso` back to the same
+branch. This requires Actions to have **contents write** permission and the
+branch to allow the bot to push. If the branch advances during a build, that
+run skips publishing instead of overwriting newer work; the later push triggers
+its own build. Pull the bot's ISO commit before pushing further changes. A
+failed build or blocked bot push means the checked-in ISO can be older than the
+source; consult the workflow run before using it. Windows users can still use
+the downloadable Actions artifact without WSL.
 
 ## Shell
 

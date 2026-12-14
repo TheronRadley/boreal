@@ -1,5 +1,5 @@
-#include "../ata.h"
-#include "../timer.h"
+#include "ata.h"
+#include "timer.h"
 #include "ata_test_io.h"
 #include <assert.h>
 #include <stdio.h>

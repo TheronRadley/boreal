@@ -1,6 +1,6 @@
-#include "../disk.h"
-#include "../ata.h"
-#include "../fs.h"
+#include "disk.h"
+#include "ata.h"
+#include "fs.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

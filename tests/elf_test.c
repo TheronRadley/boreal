@@ -1,4 +1,4 @@
-#include "../elf.h"
+#include "elf.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

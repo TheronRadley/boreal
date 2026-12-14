@@ -1,8 +1,8 @@
-#include "../browser.h"
-#include "../editor.h"
-#include "../fs.h"
-#include "../keyboard.h"
-#include "../vga.h"
+#include "browser.h"
+#include "editor.h"
+#include "fs.h"
+#include "keyboard.h"
+#include "vga.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

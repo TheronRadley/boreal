@@ -1,6 +1,6 @@
 #include "ata.h"
 #ifdef BOREAL_ATA_TEST
-#include "tests/ata_test_io.h"
+#include "ata_test_io.h"
 #else
 #include "io.h"
 #endif

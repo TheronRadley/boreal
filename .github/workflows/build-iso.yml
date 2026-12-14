@@ -5,10 +5,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: boreal-iso-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip iso sync]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +26,7 @@ jobs:
       - name: Build ISO
         run: |
           make iso
-          grub-file --is-x86-multiboot boreal.bin
+          grub-file --is-x86-multiboot build/boreal.bin
 
       - name: Test filesystem and boot in QEMU
         run: |
@@ -35,3 +40,24 @@ jobs:
           name: boreal-iso
           path: boreal.iso
           if-no-files-found: error
+
+      # Publish only after the ISO and tests succeed. Never overwrite changes
+      # pushed while this run was building; the newer push has its own run.
+      - name: Sync root ISO to the same branch
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          git fetch --no-tags origin "$GITHUB_REF_NAME"
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
+            echo "Branch advanced during build; a newer run will sync the ISO."
+            exit 0
+          fi
+          git add boreal.iso
+          if git diff --cached --quiet; then
+            echo "Root ISO is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update bootable ISO [skip iso sync]"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
