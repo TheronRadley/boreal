@@ -87,12 +87,20 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
 
         stage = "initial boot"
         wait_for(lambda: contains("boreal@tty1:/$ "))
+        stage = "RAM filesystem usage"
+        type_line("fsinfo")
+        wait_for(lambda: contains("RAM nodes: 1 / 32 (root included)"))
+        wait_for(lambda: contains("Files: 0  Directories: 1  Text bytes: 0"))
+        type_line("fsinfo extra")
+        wait_for(lambda: contains("Usage: fsinfo"))
         stage = "terminal dashboard"
         type_line("echo keepmarker")
         wait_for(lambda: contains_line("keepmarker"))
         type_line("dashboard")
         wait_for(lambda: contains("SYSTEM DASHBOARD"))
         wait_for(lambda: contains("SYSTEM & SETTINGS"))
+        wait_for(lambda: contains("RAM nodes"))
+        wait_for(lambda: contains("Filesystem usage"))
         # CP437 border and highlighted selection should be present in VGA memory.
         cells = screen_data()
         assert cells[(2 * 80) * 2] == 0xC9, "dashboard border missing"
@@ -158,6 +166,27 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("Discard unsaved changes?")); key("y")
         wait_for(lambda: contains("FILE BROWSER")); wait_for(lambda: contains("xtopmarker"))
         assert "yxtopmarker" not in screen(), "discarded editor changes persisted"
+        wait_for(lambda: contains("Bytes: 58"))
+        # Copy a file into an empty directory, reject collisions, and ensure
+        # deletion invalidates the single-use clipboard.
+        key("c"); wait_for(lambda: contains("Copy selected."))
+        key("down"); key("ret"); wait_for(lambda: contains("/vault/empty"))
+        key("p"); wait_for(lambda: contains("Copied in RAM; use disk save."))
+        wait_for(lambda: contains("xtopmarker"))
+        key("c"); wait_for(lambda: contains("Copy selected."))
+        key("p"); wait_for(lambda: contains("Destination exists; no changes made."))
+        key("d"); wait_for(lambda: contains("Delete selected entry from RAM?")); key("y")
+        wait_for(lambda: contains("Deleted in RAM; use disk save."))
+        key("p"); wait_for(lambda: contains("Clipboard empty; select C copy or X move."))
+        key("backspace"); wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/vault")
+        # Move a file into the child and back without changing shell cwd.
+        key("x"); wait_for(lambda: contains("Move selected."))
+        key("down"); key("ret"); wait_for(lambda: contains("/vault/empty"))
+        key("p"); wait_for(lambda: contains("Moved in RAM; use disk save."))
+        key("x"); wait_for(lambda: contains("Move selected."))
+        key("backspace"); wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/vault")
+        key("p"); wait_for(lambda: contains("Moved in RAM; use disk save."))
+        wait_for(lambda: contains("xtopmarker"))
         # Reject invalid and existing names without changing the filesystem.
         key("n"); wait_for(lambda: contains("New file:")); key("ret")
         wait_for(lambda: contains("Invalid name")); key("slash")
@@ -351,8 +380,14 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("TEXT EDITOR"))
         for char in "guicontent": key(char)
         key("ctrl-s"); wait_for(lambda: contains("Saved in RAM")); key("ctrl-q")
-        wait_for(lambda: contains("File saved in RAM; use disk save.")); key("esc")
+        wait_for(lambda: contains("File saved in RAM; use disk save."))
+        key("c"); wait_for(lambda: contains("Copy selected."))
+        key("up"); key("ret"); wait_for(lambda: contains("/docs/archive"))
+        key("p"); wait_for(lambda: contains("Copied in RAM; use disk save."))
+        key("esc")
         type_line("cat guinote"); wait_for(lambda: contains_line("guicontent"))
+        type_line("cat archive/guinote")
+        wait_for(lambda: screen().count("guicontent") >= 2)
         stage = "editor"
         type_line("edit note")
         wait_for(lambda: contains("Enter replacement text"))
@@ -514,6 +549,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains_line("hello"))
             type_line("cat /docs/guinote")
             wait_for(lambda: contains_line("guicontent"))
+            type_line("cat /docs/archive/guinote")
+            wait_for(lambda: screen().count("guicontent") >= 2)
         stage = "explicit shutdown and restart"
         type_line("write /volatile temp")
         type_line("clear")

@@ -178,6 +178,18 @@ int fs_get_path(int node, char *out, size_t capacity)
     out[pos] = '\0';
     return 0;
 }
+void fs_get_usage(struct fs_usage *usage)
+{
+    if (!usage) return;
+    usage->nodes = usage->files = usage->directories = 0;
+    usage->text_bytes = 0;
+    for (unsigned int i = 0; i < FS_MAX_NODES; ++i) {
+        if (!nodes[i].used) continue;
+        ++usage->nodes;
+        if (nodes[i].dir) ++usage->directories;
+        else { ++usage->files; usage->text_bytes += (uint32_t)length(nodes[i].data); }
+    }
+}
 int fs_has_unsaved_changes(void) { return unsaved; }
 void fs_mark_saved(void) { unsaved = 0; }
 void fs_mark_unsaved(void) { unsaved = 1; }

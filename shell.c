@@ -22,7 +22,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "dashboard", "files", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
+    "uptime", "mem", "fsinfo", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
 };
 
 static int equal(const char *a, const char *b)
@@ -280,7 +280,7 @@ static void execute(char *line)
     if (!*cmd) return;
     if (equal(cmd, "help")) {
         vga_puts("help dashboard files clear echo about version color banner reboot halt\n"
-                 "uptime mem dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat cp mv rm edit vedit\n"
+                 "uptime mem fsinfo dmesg selftest disk run runhex runelf example parallel ls pwd cd mkdir touch write cat cp mv rm edit vedit\n"
                  "Up/Down: history. Tab: complete a command.\n"
                  "RAM files are lost unless saved: disk status/save/load.\n"
                  "disk format erase DESTROYS the primary IDE master disk.\n");
@@ -324,6 +324,15 @@ static void execute(char *line)
         vga_puts("Free / managed physical memory: "); console_u32(memory_free_frames() * 4);
         vga_puts(" / "); console_u32(memory_total_frames() * 4);
         vga_puts(" KiB (first 128 MiB, excluding kernel and reserved regions)\n");
+    } else if (equal(cmd, "fsinfo")) {
+        if (*args) { vga_puts("Usage: fsinfo\n"); return; }
+        struct fs_usage usage; fs_get_usage(&usage);
+        vga_puts("RAM nodes: "); console_u32(usage.nodes); vga_puts(" / "); console_u32(FS_MAX_NODES);
+        vga_puts(" (root included)\nFiles: "); console_u32(usage.files);
+        vga_puts("  Directories: "); console_u32(usage.directories);
+        vga_puts("  Text bytes: "); console_u32(usage.text_bytes);
+        vga_puts("\nMaximum per file: "); console_u32(FS_FILE_MAX);
+        vga_puts(" bytes; persistence is manual.\n");
     } else if (equal(cmd, "run")) user_run_builtin(args);
     else if (equal(cmd, "parallel")) user_run_parallel(args);
     else if (equal(cmd, "runhex")) user_run_hex(args);

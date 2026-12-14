@@ -56,18 +56,26 @@ The browser can also manage RAM files using these keys:
 - **N** names a new file and opens the editor. No file is created until Ctrl-S.
 - **M** creates a directory; **R** renames the selected entry.
 - **D** asks for confirmation before deleting a file or empty directory.
+- **C** selects a file for copying; **X** selects a file or directory to move.
+  Navigate into the destination directory and press **P** to paste there.
 
 Enter accepts a name and Escape cancels the name prompt. New names can contain
 spaces, but not slashes or leading/trailing spaces; they are limited to 31
 characters. Existing names are never overwritten by creation or rename. These
 actions modify **RAM only** and do not change the shell's working directory.
-Use `disk save` separately to persist changes on a dedicated formatted disk.
+The clipboard is single-use: copying or moving does not overwrite an existing
+name, and moving a directory into itself or a descendant is refused. Selecting
+X does not remove anything until a successful paste. The clipboard clears after
+a successful paste, after other file changes or opening the editor, and when
+you leave the browser. Use `disk save` separately to persist changes on a
+dedicated formatted disk.
 
 ```text
 dashboard               open the text-mode system panel
 files                   browse and manage RAM files in VGA text mode
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
+fsinfo                  RAM node counts and total text bytes
 selftest                basic frame and kernel heap tests
 dmesg                   boot log
 run hello               run a built-in ring-3 demonstration
@@ -236,6 +244,9 @@ want them to become the newest snapshot. Only two slots are retained and later
 saves overwrite the older slot. Snapshot recovery is
 experimental and best-effort, not a guarantee against power loss or faulty
 storage. Back up anything important outside Boreal.
+
+`fsinfo` and the dashboard's RAM node count report in-memory usage, not free
+space on the virtual disk. The file manager shows each selected file's length.
 
 The filesystem is bounded to 32 nodes including root, 31 characters per name,
 and 1023 bytes per file. Its on-disk format is Boreal-specific, not FAT or ext,
