@@ -599,6 +599,12 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             select_snapshot_entry("note")
             wait_for(lambda: contains("updatedx"))
             assert "ramchange" not in screen(), "preview showed live RAM instead of snapshot"
+            key("c"); wait_for(lambda: contains("FILE COMPARISON"))
+            wait_for(lambda: contains("/docs/note"))
+            wait_for(lambda: contains("updatedx")); wait_for(lambda: contains("ramchange"))
+            wait_for(lambda: contains("First difference byte: 0"))
+            assert Path(disk_path).read_bytes() == disk_after_save, "file comparison modified disk"
+            key("esc"); wait_for(lambda: contains("SNAPSHOT BROWSER"))
             key("ret"); wait_for(lambda: contains("SNAPSHOT FILE"))
             wait_for(lambda: contains("updatedx")); key("esc")
             wait_for(lambda: contains("SNAPSHOT BROWSER"))
@@ -683,7 +689,11 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("SNAPSHOT BROWSER"))
             select_snapshot_entry("docs"); key("ret")
             wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
-            select_snapshot_entry("note"); key("r")
+            select_snapshot_entry("note"); key("c")
+            wait_for(lambda: contains("FILE COMPARISON"))
+            wait_for(lambda: contains("Contents identical"))
+            assert Path(disk_path).read_bytes() == disk_after_save, "file comparison modified disk"
+            key("esc"); wait_for(lambda: contains("SNAPSHOT BROWSER")); key("r")
             wait_for(lambda: contains("RESTORE FILE TO RAM"))
             for _ in range(4): key("backspace")
             type_line("recovered"); wait_for(lambda: contains("Y Restore to RAM")); key("y")
