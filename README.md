@@ -102,8 +102,16 @@ snapshot, **P** then **0** or **1** to preview a saved slot, **S** to save,
 **L** to load the latest available snapshot, or **0** / **1** to load an exact
 slot. Previewing validates the selected slot without changing RAM files,
 the unsaved flag, or the disk. Use Up/Down and Enter to browse saved folders
-and files, Backspace to go to a parent, and Escape to return. To recover one
-saved file, select it and press **R**. Choose a filename (the saved name is
+and files, Backspace to go to a parent, and Escape to return. To compare a
+saved file with RAM, select it and press **C**. The read-only comparison uses
+the same absolute path in RAM (not the shell's current directory), shows a
+missing path or directory, and displays saved and RAM bytes side by side.
+Red marks differing byte positions; Up/Down scrolls 32 bytes and Escape or
+Backspace returns. The first difference and window offsets start at zero.
+Dots represent non-printable bytes, including newlines. This is an aligned
+byte view, not a line diff: an insertion shifts later byte comparisons. It
+does not change RAM, the unsaved flag, or disk, and a match is not a backup.
+To recover one saved file, select it and press **R**. Choose a filename (the saved name is
 prefilled), review the source and the destination—the shell's current RAM
 directory—and confirm with **Y**. An existing name is never overwritten;
 directories cannot be restored this way. Recovery creates a RAM file and marks

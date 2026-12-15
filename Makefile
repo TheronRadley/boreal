@@ -60,6 +60,8 @@ test:
 	$(PYTHON) tests/help_catalog_test.py
 	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/snapshot_browser_test.c kernel/ui/snapshot_browser.c kernel/fs/fs.c -o build/tests/snapshot_browser_test
 	./build/tests/snapshot_browser_test
+	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/snapshot_compare_test.c kernel/ui/snapshot_browser.c kernel/fs/fs.c -o build/tests/snapshot_compare_test
+	./build/tests/snapshot_compare_test
 	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/log_test.c kernel/core/log.c -o build/tests/log_test
 	./build/tests/log_test
 	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/sysmon_test.c kernel/ui/sysmon.c kernel/core/log.c -o build/tests/sysmon_test

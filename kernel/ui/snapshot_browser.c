@@ -7,6 +7,8 @@
 #define LIST_ROWS 15u
 #define VIEW_WIDTH 74u
 #define VIEW_ROWS 17u
+#define COMPARE_WIDTH 32u
+#define COMPARE_ROWS 16u
 static struct vga_snapshot saved_screen;
 
 static void fill(unsigned int x, unsigned int y, unsigned int w, unsigned int h, uint8_t fg, uint8_t bg)
@@ -92,6 +94,69 @@ static void view_file(const uint8_t *data, int node)
         else if (key == KEY_DOWN && offset + VIEW_ROWS < rows) ++offset;
     }
 }
+/* Compare by absolute path, not the shell's current directory. This is an
+   aligned byte view, not a line diff: insertions shift subsequent bytes. */
+static unsigned int byte_length(const char *s)
+{
+    unsigned int n = 0;
+    while (s[n]) ++n;
+    return n;
+}
+static void compare_bytes(const char *s, unsigned int length, const char *other,
+                          unsigned int other_length, unsigned int start, unsigned int x)
+{
+    for (unsigned int i = 0; i < COMPARE_WIDTH * COMPARE_ROWS && start + i < length; ++i) {
+        unsigned int pos = start + i;
+        unsigned char c = (unsigned char)s[pos];
+        int changed = other && (pos >= other_length || c != (unsigned char)other[pos]);
+        vga_draw_cell(x + i % COMPARE_WIDTH, 5 + i / COMPARE_WIDTH,
+                      c >= 32 && c <= 126 ? (char)c : '.',
+                      changed ? VGA_LIGHT_RED : VGA_WHITE, VGA_BLACK);
+    }
+}
+static void compare_file(const uint8_t *data, int node, unsigned int slot, uint32_t generation)
+{
+    char saved_path[FS_PATH_MAX];
+    const char *saved = fs_snapshot_read(data, node);
+    if (!saved || fs_snapshot_get_path(data, node, saved_path, sizeof(saved_path)) < 0) return;
+    int live_node = fs_resolve(saved_path);
+    const char *live = live_node >= 0 ? fs_read(live_node) : 0;
+    unsigned int saved_len = byte_length(saved), live_len = live ? byte_length(live) : 0;
+    unsigned int first = 0, offset = 0;
+    if (live) while (first < saved_len && first < live_len && saved[first] == live[first]) ++first;
+    int differs = live && (first < saved_len || first < live_len);
+    unsigned int max_len = saved_len > live_len ? saved_len : live_len;
+    for (;;) {
+        header("FILE COMPARISON"); box(0, 39); box(39, 41);
+        text(2, 1, "Path:", 5, VGA_LIGHT_BROWN, VGA_BLACK);
+        path(data, node, 8, 1, 70);
+        text(3, 2, " SAVED SLOT ", 13, VGA_LIGHT_CYAN, VGA_BLACK);
+        number(16, 2, slot);
+        text(19, 2, "Gen", 3, VGA_LIGHT_GREY, VGA_BLACK); number(23, 2, generation);
+        text(42, 2, " SAME PATH IN RAM ", 19, VGA_LIGHT_CYAN, VGA_BLACK);
+        text(3, 3, "Bytes:", 6, VGA_LIGHT_GREY, VGA_BLACK); number(10, 3, saved_len);
+        if (live) { text(42, 3, "Bytes:", 6, VGA_LIGHT_GREY, VGA_BLACK); number(49, 3, live_len); }
+        else text(42, 3, live_node < 0 ? "RAM path missing" : "RAM is a directory", 35, VGA_LIGHT_BROWN, VGA_BLACK);
+        text(3, 4, "BYTE-ALIGNED CONTENT", 32, VGA_LIGHT_BROWN, VGA_BLACK);
+        text(42, 4, "BYTE-ALIGNED CONTENT", 32, VGA_LIGHT_BROWN, VGA_BLACK);
+        if (!saved_len) text(3, 5, "(empty file)", 32, VGA_DARK_GREY, VGA_BLACK);
+        else compare_bytes(saved, saved_len, live, live_len, offset, 3);
+        if (live && !live_len) text(42, 5, "(empty file)", 32, VGA_DARK_GREY, VGA_BLACK);
+        else if (live) compare_bytes(live, live_len, saved, saved_len, offset, 42);
+        text(3, 21, "Window starts at byte:", 23, VGA_LIGHT_GREY, VGA_BLACK); number(26, 21, offset);
+        if (live) {
+            text(42, 21, differs ? "First difference byte:" : "Contents identical", 23,
+                 differs ? VGA_LIGHT_BROWN : VGA_LIGHT_GREEN, VGA_BLACK);
+            if (differs) number(65, 21, first);
+        }
+        text(2, 23, "Red = different; dots = non-printable. Offsets start at 0; not a line diff.", 76, VGA_LIGHT_BROWN, VGA_BLACK);
+        text(2, 24, "UP/DOWN Scroll 32 bytes   ESC / BACKSPACE Back   No changes made", 76, VGA_WHITE, VGA_BLUE);
+        char key = keyboard_getchar();
+        if (key == KEY_ESCAPE || key == '\b') break;
+        if (key == KEY_UP && offset >= COMPARE_WIDTH) offset -= COMPARE_WIDTH;
+        else if (key == KEY_DOWN && offset + COMPARE_WIDTH * COMPARE_ROWS < max_len) offset += COMPARE_WIDTH;
+    }
+}
 static unsigned int child_count(const uint8_t *data, int dir)
 {
     unsigned int count = 0;
@@ -130,8 +195,8 @@ static void draw(const uint8_t *data, unsigned int slot, uint32_t generation, in
             text(42, 21, "Enter opens full saved file", 35, VGA_LIGHT_GREY, VGA_BLACK);
         }
     } else text(42, 5, "No item selected", 35, VGA_DARK_GREY, VGA_BLACK);
-    text(2, 23, status ? status : "R restores a file to RAM; disk is never written.", 76, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(2, 24, "UP/DOWN Select  ENTER Open  R Restore  BACKSPACE Parent  ESC Return", 76, VGA_WHITE, VGA_BLUE);
+    text(2, 23, status ? status : "C compares same path in RAM; R restores. Disk is never written.", 76, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(2, 24, "UP/DOWN Select  ENTER Open  C Compare  R Restore  BACKSPACE Parent  ESC", 76, VGA_WHITE, VGA_BLUE);
 }
 /* Show the tail of a deep destination, explicitly marking truncation. */
 static void ram_path(unsigned int x, unsigned int y, unsigned int width)
@@ -226,6 +291,10 @@ int snapshot_browser_run(const uint8_t *data, unsigned int slot, uint32_t genera
         else if (key == KEY_DOWN && selected + 1 < count) ++selected;
         else if (key == '\b' || key == KEY_LEFT) {
             dir = fs_snapshot_parent_node(data, dir); selected = top = 0;
+        } else if (key == 'c' || key == 'C') {
+            int node = count ? fs_snapshot_child_at(data, dir, selected) : -1;
+            if (!fs_snapshot_read(data, node)) status = "Select a file to compare; directories are not supported.";
+            else compare_file(data, node, slot, generation);
         } else if (key == 'r' || key == 'R') {
             int node = count ? fs_snapshot_child_at(data, dir, selected) : -1;
             if (!fs_snapshot_read(data, node)) status = "Select a file to restore; directories are not supported.";
