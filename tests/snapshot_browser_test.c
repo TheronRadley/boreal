@@ -9,7 +9,24 @@
 
 static uint8_t snapshot[FS_SNAPSHOT_SIZE], live_before[FS_SNAPSHOT_SIZE], live_after[FS_SNAPSHOT_SIZE];
 static uint16_t cells[VGA_WIDTH * VGA_HEIGHT], original[VGA_WIDTH * VGA_HEIGHT];
-static int captures, restores, hides, shows, step;
+static int captures, restores, hides, shows, step, mode;
+struct scripted_key { char key; const char *visible; };
+static const struct scripted_key restore_keys[] = {
+    {'\n', "SNAPSHOT BROWSER"}, {'r', "SAVED CONTENT"},
+    {'\n', "RESTORE FILE TO RAM"}, {'\b', "Name already exists"},
+    {'\b', "RESTORE FILE TO RAM"}, {'\b', "RESTORE FILE TO RAM"}, {'\b', "RESTORE FILE TO RAM"},
+    {'\n', "RESTORE FILE TO RAM"}, {'/', "Invalid name"}, {'r', "cannot contain a slash"},
+    {'e', "RESTORE FILE TO RAM"}, {'s', "RESTORE FILE TO RAM"}, {'t', "RESTORE FILE TO RAM"},
+    {'o', "RESTORE FILE TO RAM"}, {'r', "RESTORE FILE TO RAM"}, {'e', "RESTORE FILE TO RAM"}, {'d', "RESTORE FILE TO RAM"},
+    {'\n', "RESTORE FILE TO RAM"}, {'n', "Y Restore to RAM"},
+    {'r', "Restore cancelled; RAM files unchanged."},
+    {'\b', "RESTORE FILE TO RAM"}, {'\b', "RESTORE FILE TO RAM"}, {'\b', "RESTORE FILE TO RAM"}, {'\b', "RESTORE FILE TO RAM"},
+    {'r', "RESTORE FILE TO RAM"}, {'e', "RESTORE FILE TO RAM"}, {'s', "RESTORE FILE TO RAM"}, {'t', "RESTORE FILE TO RAM"},
+    {'o', "RESTORE FILE TO RAM"}, {'r', "RESTORE FILE TO RAM"}, {'e', "RESTORE FILE TO RAM"}, {'d', "RESTORE FILE TO RAM"},
+    {'\n', "RESTORE FILE TO RAM"}, {'y', "Y Restore to RAM"},
+    {KEY_DOWN, "Restored to RAM; use disk save"}, {'r', "DIRECTORY"},
+    {KEY_ESCAPE, "Select a file to restore"}
+};
 static int contains(const char *needle)
 {
     for (unsigned int y = 0; y < VGA_HEIGHT; ++y) {
@@ -31,6 +48,17 @@ void vga_cursor_visible(int visible) { if (visible) ++shows; else ++hides; }
 char keyboard_getchar(void)
 {
     assert(contains("READ ONLY"));
+    if (mode == 1) {
+        assert((unsigned int)step < sizeof(restore_keys) / sizeof(restore_keys[0]));
+        const struct scripted_key *next = &restore_keys[step++];
+        assert(contains(next->visible));
+        if (contains("Y Restore to RAM")) {
+            assert(contains("/docs/note") && contains("Destination directory"));
+            assert(contains("restored") && fs_resolve("/docs/restored") < 0);
+        }
+        if (contains("Restore cancelled; RAM files unchanged.")) assert(fs_resolve("/docs/restored") < 0);
+        return next->key;
+    }
     int state = step++;
     if (state == 0) { assert(contains("SNAPSHOT BROWSER") && contains("docs")); return '\n'; }
     if (state == 1) { assert(contains("/docs") && contains("SAVED CONTENT") && contains("Slot:")); return '\n'; }
@@ -71,8 +99,16 @@ int main(void)
     assert(!memcmp(cells, original, sizeof(cells)) && fs_cwd() == cwd && fs_has_unsaved_changes());
     fs_export(live_after); assert(!memcmp(live_before, live_after, sizeof(live_before)));
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "LIVE CONTENT"));
+    mode = 1; step = 0;
+    assert(snapshot_browser_run(snapshot, 0, 1) == 1);
+    assert((unsigned int)step == sizeof(restore_keys) / sizeof(restore_keys[0]));
+    assert(captures == 2 && restores == 2 && hides == 2 && shows == 2);
+    assert(!memcmp(cells, original, sizeof(cells)) && fs_cwd() == cwd && fs_has_unsaved_changes());
+    assert(!strcmp(fs_read(fs_resolve("/docs/restored")), content));
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "LIVE CONTENT"));
+    assert(fs_snapshot_matches(snapshot) == 0);
     snapshot[0] = 0;
-    assert(snapshot_browser_run(snapshot, 0, 1) < 0 && captures == 1);
-    puts("Read-only snapshot browser tests passed");
+    assert(snapshot_browser_run(snapshot, 0, 1) < 0 && captures == 2);
+    puts("Snapshot browser and safe file recovery tests passed");
     return 0;
 }

@@ -141,9 +141,15 @@ void storage_run(void)
                 message = read == DISK_NO_SNAPSHOT ? "Selected slot invalid or empty." : result_message(read);
                 warning = 1;
             }
-            else if (snapshot_browser_run(preview, (unsigned int)(choice - '0'), generation) < 0) {
-                message = "Snapshot validation failed."; warning = 1;
-            } else { vga_cursor_visible(0); message = "Preview closed; RAM and disk unchanged."; }
+            else {
+                int restored = snapshot_browser_run(preview, (unsigned int)(choice - '0'), generation);
+                if (restored < 0) { message = "Snapshot validation failed."; warning = 1; }
+                else {
+                    vga_cursor_visible(0);
+                    message = restored ? "Restored file to RAM; use disk save to persist." :
+                                         "Preview closed; RAM and disk unchanged.";
+                }
+            }
         } else if (key == 's' || key == 'S') {
             draw(result, &report, "Save RAM to disk? Older slot may be replaced. Y / N", 1);
             if (!confirm()) { message = "Save cancelled; nothing was written."; continue; }

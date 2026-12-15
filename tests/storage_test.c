@@ -63,7 +63,7 @@ enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capa
 int snapshot_browser_run(const uint8_t *data, unsigned int slot, uint32_t generation)
 {
     assert(data[0] == 42 && slot == 0 && generation == 12 && dirty);
-    ++previews; return 0;
+    ++previews; return previews == 2 ? 1 : 0;
 }
 enum disk_result disk_save(void)
 {
@@ -115,6 +115,8 @@ int main(void)
         {'p', "Unsaved changes", 0, 0, 1},
         {'0', "Preview which slot?", 0, 0, 1},
         {'p', "Preview closed; RAM and disk unchanged.", 0, 0, 1},
+        {'0', "Preview which slot?", 0, 0, 1},
+        {'p', "Restored file to RAM; use disk save to persist.", 0, 0, 1},
         {KEY_ESCAPE, "Preview which slot?", 0, 0, 1},
         {'l', "Preview cancelled", 0, 0, 1},
         {'0', "Unsaved RAM: save before loading", 0, 0, 1},
@@ -148,7 +150,7 @@ int main(void)
         {KEY_ESCAPE, "Disk I/O or verification error.", 2, 3, 1}
     };
     device = DISK_IO_ERROR; run(read_error);
-    assert(captures == 4 && restores == 4 && hides == 5 && shows == 4 && previews == 1);
+    assert(captures == 4 && restores == 4 && hides == 6 && shows == 4 && previews == 2);
     assert(verifies >= 9 && comparisons == 3);
     puts("VGA storage manager safety and interaction tests passed");
     return 0;

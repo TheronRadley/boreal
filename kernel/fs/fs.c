@@ -328,6 +328,19 @@ int fs_snapshot_get_path(const uint8_t *data, int node, char *out, size_t capaci
     out[pos] = '\0'; return 0;
 }
 
+int fs_restore_snapshot_file(const uint8_t *data, int node, const char *destination_path)
+{
+    /* Check everything before allocating a node: validated snapshot text is
+       already within FS_FILE_MAX, and create() never overwrites an entry. */
+    if (!data || !destination_path || !fs_snapshot_valid(data)) return -1;
+    const char *contents = fs_snapshot_read(data, node);
+    if (!contents) return -1;
+    int created = create(destination_path, 0);
+    if (created < 0) return -1;
+    copy(nodes[created].data, contents);
+    return 0;
+}
+
 int fs_snapshot_matches(const uint8_t *data)
 {
     if (!data || !fs_snapshot_valid(data)) return 0;

@@ -100,15 +100,21 @@ snapshot panel. It shows the primary IDE disk, the two verified slots and the
 RAM change flag. Press **R** to refresh, **C** to compare RAM with the newest
 snapshot, **P** then **0** or **1** to preview a saved slot, **S** to save,
 **L** to load the latest available snapshot, or **0** / **1** to load an exact
-slot. The preview is read-only: use Up/Down and Enter to browse saved
-folders and files, Backspace to go to a parent, and Escape to return. It
-validates the selected slot without loading it into RAM, writing to disk, or
-changing the unsaved flag. A preview does not restore individual files. Latest loading can fall back to another valid
-slot after a read error. Save and load require Y/N confirmation; Escape
+slot. Previewing validates the selected slot without changing RAM files,
+the unsaved flag, or the disk. Use Up/Down and Enter to browse saved folders
+and files, Backspace to go to a parent, and Escape to return. To recover one
+saved file, select it and press **R**. Choose a filename (the saved name is
+prefilled), review the source and the destination—the shell's current RAM
+directory—and confirm with **Y**. An existing name is never overwritten;
+directories cannot be restored this way. Recovery creates a RAM file and marks
+the filesystem unsaved. It does not write to disk; use **S** in the storage
+manager or `disk save` separately to persist it. The snapshot itself is never
+modified. Latest loading can fall back to another valid slot after a read error. Save and load require Y/N confirmation; Escape
 cancels a confirmation or exits the manager. Loading is refused while RAM has
-unsaved changes. Save first, or return to the shell for the explicit `disk load ... discard` commands if you
-intentionally want to lose changes. A save may replace the older snapshot, and a load replaces all RAM files. The manager
-never formats a disk; it only targets the existing primary IDE master and is
+unsaved changes. Save first, or return to the shell for the explicit
+`disk load ... discard` commands if you intentionally want to lose changes.
+A save may replace the older snapshot, and a load replaces all RAM files. The
+manager never formats a disk; it only targets the existing primary IDE master and is
 not a backup. Refresh to see changes made outside the manager.
 
 Use `files`, or select **Browse files** in the dashboard, to open the boxed
