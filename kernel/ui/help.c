@@ -32,6 +32,7 @@ static const struct entry files[] = {
     ENTRY("vedit", "Open the full-screen editor.", "vedit <file>", "", "vedit note", "Ctrl-S saves RAM; Ctrl-Q exits.", "Use disk save to persist changes.")
 };
 static const struct entry storage[] = {
+    ENTRY("storage", "Inspect and manage snapshots.", "storage", "", "storage", "P previews without loading.", "Save/load need confirmation."),
     ENTRY("fsinfo", "Show RAM filesystem capacity.", "fsinfo", "", "fsinfo", "Not free disk space.", ""),
     ENTRY("disk status", "Check disk and RAM change status.", "disk status", "", "disk status", "Read-only; no backup is implied.", ""),
     ENTRY("disk verify", "Validate both snapshot slots.", "disk verify", "", "disk verify", "Read-only; does not repair data.", ""),
@@ -48,6 +49,7 @@ static const struct entry programs[] = {
     ENTRY("parallel", "Run two foreground programs.", "parallel <program> <program>", "", "parallel spin hello", "Built-ins or supported ELF files.", "")
 };
 static const struct entry system[] = {
+    ENTRY("sysmon", "Open the read-only system monitor.", "sysmon", "", "sysmon", "Up/Down scrolls the log.", "R refreshes; Esc returns."),
     ENTRY("mem", "Show managed physical memory.", "mem", "", "mem", "Values are in KiB.", ""),
     ENTRY("uptime", "Show time since boot.", "uptime", "", "uptime", "", ""),
     ENTRY("dmesg", "Show the in-memory boot log.", "dmesg", "", "dmesg", "", ""),

@@ -44,6 +44,17 @@ void fs_list(int node, void (*callback)(const char *, int));
 int fs_child_at(int node, unsigned int index);
 void fs_export(uint8_t *out);
 int fs_snapshot_valid(const uint8_t *data);
+/* Read-only accessors require an immutable FS_SNAPSHOT_SIZE buffer that has
+   already passed fs_snapshot_valid. Node indices are local to the snapshot. */
+int fs_snapshot_is_dir(const uint8_t *data, int node);
+const char *fs_snapshot_name(const uint8_t *data, int node);
+const char *fs_snapshot_read(const uint8_t *data, int node);
+int fs_snapshot_parent_node(const uint8_t *data, int node);
+int fs_snapshot_child_at(const uint8_t *data, int node, unsigned int index);
+int fs_snapshot_get_path(const uint8_t *data, int node, char *out, size_t capacity);
+/* Restore one validated snapshot file to a new RAM path. Never overwrites;
+   failures leave the entire live filesystem and its dirty flag unchanged. */
+int fs_restore_snapshot_file(const uint8_t *data, int node, const char *destination);
 /* Logical tree comparison; ignores node allocation order and unused padding. */
 int fs_snapshot_matches(const uint8_t *data);
 int fs_import(const uint8_t *data);

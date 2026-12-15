@@ -88,6 +88,35 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
+Use `sysmon`, or select **System monitor** in the dashboard, to view a
+read-only panel with physical memory, uptime, RAM filesystem usage, and the
+kernel log. Up/Down scrolls the log; **R** refreshes its snapshot and returns to
+the beginning; Escape returns to the terminal. The values refresh on input,
+not continuously. Memory values describe managed physical frames, not disk
+space or the separate kernel heap. The in-memory log is lost on restart.
+
+Use `storage`, or select **Storage manager** in the dashboard, for a boxed
+snapshot panel. It shows the primary IDE disk, the two verified slots and the
+RAM change flag. Press **R** to refresh, **C** to compare RAM with the newest
+snapshot, **P** then **0** or **1** to preview a saved slot, **S** to save,
+**L** to load the latest available snapshot, or **0** / **1** to load an exact
+slot. Previewing validates the selected slot without changing RAM files,
+the unsaved flag, or the disk. Use Up/Down and Enter to browse saved folders
+and files, Backspace to go to a parent, and Escape to return. To recover one
+saved file, select it and press **R**. Choose a filename (the saved name is
+prefilled), review the source and the destination—the shell's current RAM
+directory—and confirm with **Y**. An existing name is never overwritten;
+directories cannot be restored this way. Recovery creates a RAM file and marks
+the filesystem unsaved. It does not write to disk; use **S** in the storage
+manager or `disk save` separately to persist it. The snapshot itself is never
+modified. Latest loading can fall back to another valid slot after a read error. Save and load require Y/N confirmation; Escape
+cancels a confirmation or exits the manager. Loading is refused while RAM has
+unsaved changes. Save first, or return to the shell for the explicit
+`disk load ... discard` commands if you intentionally want to lose changes.
+A save may replace the older snapshot, and a load replaces all RAM files. The
+manager never formats a disk; it only targets the existing primary IDE master and is
+not a backup. Refresh to see changes made outside the manager.
+
 Use `files`, or select **Browse files** in the dashboard, to open the boxed
 VGA RAM file manager in the shell's current directory. Up/Down selects an item;
 Enter opens a directory or a scrollable read-only viewer. Backspace or Left
@@ -118,6 +147,8 @@ dedicated formatted disk.
 ```text
 dashboard               open the text-mode system panel
 files                   browse and manage RAM files in VGA text mode
+storage                 open the keyboard-driven snapshot manager
+sysmon                  inspect system information and the kernel log
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 fsinfo                  RAM node counts and total text bytes

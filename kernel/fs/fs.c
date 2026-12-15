@@ -266,6 +266,81 @@ int fs_snapshot_valid(const uint8_t *data)
     }
     return 1;
 }
+/* These accessors operate only on an already-validated snapshot. They never
+   change live nodes, cwd or the dirty flag. */
+static const uint8_t *snapshot_node(const uint8_t *data, int node)
+{
+    if (!data || node < 0 || node >= FS_MAX_NODES) return 0;
+    const uint8_t *record = data + (unsigned int)node * FS_SNAPSHOT_RECORD;
+    return record[0] == 1 ? record : 0;
+}
+int fs_snapshot_is_dir(const uint8_t *data, int node)
+{
+    const uint8_t *record = snapshot_node(data, node);
+    return record && record[1] == 1;
+}
+const char *fs_snapshot_name(const uint8_t *data, int node)
+{
+    const uint8_t *record = snapshot_node(data, node);
+    return record ? (const char *)record + 4 : "";
+}
+const char *fs_snapshot_read(const uint8_t *data, int node)
+{
+    const uint8_t *record = snapshot_node(data, node);
+    return record && !record[1] ? (const char *)record + 4 + FS_NAME_MAX + 1 : 0;
+}
+int fs_snapshot_parent_node(const uint8_t *data, int node)
+{
+    const uint8_t *record = snapshot_node(data, node);
+    return record ? (int)snapshot_parent(record) : -1;
+}
+int fs_snapshot_child_at(const uint8_t *data, int node, unsigned int index)
+{
+    if (!fs_snapshot_is_dir(data, node)) return -1;
+    for (int i = 1; i < FS_MAX_NODES; ++i) {
+        const uint8_t *record = snapshot_node(data, i);
+        if (record && snapshot_parent(record) == (unsigned int)node) {
+            if (!index) return i;
+            --index;
+        }
+    }
+    return -1;
+}
+int fs_snapshot_get_path(const uint8_t *data, int node, char *out, size_t capacity)
+{
+    if (!out || !snapshot_node(data, node)) return -1;
+    int parts[FS_MAX_NODES]; size_t count = 0, needed = 2;
+    while (node) {
+        const uint8_t *record = snapshot_node(data, node);
+        if (!record || count >= FS_MAX_NODES - 1) return -1;
+        parts[count++] = node;
+        needed += length((const char *)record + 4);
+        node = (int)snapshot_parent(record);
+    }
+    if (count > 1) needed += count - 1;
+    if (capacity < needed) return -1;
+    size_t pos = 0; out[pos++] = '/';
+    while (count) {
+        const char *name = fs_snapshot_name(data, parts[--count]);
+        while (*name) out[pos++] = *name++;
+        if (count) out[pos++] = '/';
+    }
+    out[pos] = '\0'; return 0;
+}
+
+int fs_restore_snapshot_file(const uint8_t *data, int node, const char *destination_path)
+{
+    /* Check everything before allocating a node: validated snapshot text is
+       already within FS_FILE_MAX, and create() never overwrites an entry. */
+    if (!data || !destination_path || !fs_snapshot_valid(data)) return -1;
+    const char *contents = fs_snapshot_read(data, node);
+    if (!contents) return -1;
+    int created = create(destination_path, 0);
+    if (created < 0) return -1;
+    copy(nodes[created].data, contents);
+    return 0;
+}
+
 int fs_snapshot_matches(const uint8_t *data)
 {
     if (!data || !fs_snapshot_valid(data)) return 0;

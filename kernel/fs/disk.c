@@ -127,6 +127,21 @@ enum disk_result disk_compare(struct disk_comparison *comparison)
     return DISK_OK;
 }
 
+enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capacity, uint32_t *generation)
+{
+    if (slot > 1) return DISK_NO_SNAPSHOT;
+    if (!out || capacity < FS_SNAPSHOT_SIZE || !generation) return DISK_IO_ERROR;
+    enum disk_result result = disk_status();
+    if (result != DISK_OK) return result;
+    uint32_t sequence;
+    int valid = read_slot(slot, &sequence);
+    if (valid < 0) return DISK_IO_ERROR;
+    if (!valid) return DISK_NO_SNAPSHOT;
+    for (size_t i = 0; i < FS_SNAPSHOT_SIZE; ++i) out[i] = snapshot[i];
+    *generation = sequence;
+    return DISK_OK;
+}
+
 enum disk_result disk_save(void)
 {
     enum disk_result result = disk_status();
