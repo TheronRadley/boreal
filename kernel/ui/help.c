@@ -32,6 +32,7 @@ static const struct entry files[] = {
     ENTRY("vedit", "Open the full-screen editor.", "vedit <file>", "", "vedit note", "Ctrl-S saves RAM; Ctrl-Q exits.", "Use disk save to persist changes.")
 };
 static const struct entry storage[] = {
+    ENTRY("storage", "Open the snapshot manager.", "storage", "", "storage", "Save/load need confirmation.", "Unsaved RAM cannot be discarded."),
     ENTRY("fsinfo", "Show RAM filesystem capacity.", "fsinfo", "", "fsinfo", "Not free disk space.", ""),
     ENTRY("disk status", "Check disk and RAM change status.", "disk status", "", "disk status", "Read-only; no backup is implied.", ""),
     ENTRY("disk verify", "Validate both snapshot slots.", "disk verify", "", "disk verify", "Read-only; does not repair data.", ""),

@@ -8,8 +8,8 @@
 #include <stdint.h>
 
 /* The original terminal, including its cursor and per-cell colors, is restored
-   when the full-screen interface closes. The dashboard never executes a disk
-   write: storage entries only inspect or verify the disk. */
+   when the full-screen interface closes. The launcher never writes to disk;
+   the storage manager requires explicit confirmation before save or load. */
 static struct vga_snapshot saved_screen;
 struct item { const char *label, *description, *command; };
 static const struct item items[] = {
@@ -25,7 +25,8 @@ static const struct item items[] = {
     {"Boreal banner",     "Print the text logo",            "banner"},
     {"Clear terminal",    "Clear the terminal display",     "clear"},
     {"Filesystem usage", "Inspect RAM file capacity",      "fsinfo"},
-    {"Compare snapshot", "Compare RAM files (read only)",  "disk compare"}
+    {"Compare snapshot", "Compare RAM files (read only)",  "disk compare"},
+    {"Storage manager", "Manage snapshots safely",         "storage"}
 };
 struct theme { const char *name; uint8_t fg, bg; };
 static const struct theme themes[] = {

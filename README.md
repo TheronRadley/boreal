@@ -88,6 +88,18 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
+Use `storage`, or select **Storage manager** in the dashboard, for a boxed
+snapshot panel. It shows the primary IDE disk, the two verified slots and the
+RAM change flag. Press **R** to refresh, **C** to compare RAM with the newest
+snapshot, **S** to save, **L** to load the latest available snapshot, or **0**
+/ **1** to load an exact slot. Latest loading can fall back to another valid
+slot after a read error. Save and load require Y/N confirmation; Escape
+cancels a confirmation or exits the manager. Loading is refused while RAM has
+unsaved changes. Save first, or return to the shell for the explicit `disk load ... discard` commands if you intentionally want to lose changes. A save
+may replace the older snapshot, and a load replaces all RAM files. The manager
+never formats a disk; it only targets the existing primary IDE master and is
+not a backup. Refresh to see changes made outside the manager.
+
 Use `files`, or select **Browse files** in the dashboard, to open the boxed
 VGA RAM file manager in the shell's current directory. Up/Down selects an item;
 Enter opens a directory or a scrollable read-only viewer. Backspace or Left
@@ -118,6 +130,7 @@ dedicated formatted disk.
 ```text
 dashboard               open the text-mode system panel
 files                   browse and manage RAM files in VGA text mode
+storage                 open the keyboard-driven snapshot manager
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 fsinfo                  RAM node counts and total text bytes

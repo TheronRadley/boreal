@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         wait_for(lambda: contains("cp <source> <destination>"))
         wait_for(lambda: contains("cp note backup"))
         key("right")
-        for _ in range(6):
+        for _ in range(7):
             key("down")
         wait_for(lambda: contains("DESTROYS disk and snapshot data!"))
         key("ret")  # Help must never execute the selected command.
@@ -378,6 +378,22 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: screen().count("No supported primary IDE disk") >= 3)
             type_line("disk compare")
             wait_for(lambda: screen().count("No supported primary IDE disk") >= 4)
+        stage = "storage dashboard without a formatted disk"
+        type_line("dashboard")
+        wait_for(lambda: contains("Storage manager"))
+        key("up"); key("ret")  # Wrap from the first action to Storage manager.
+        wait_for(lambda: contains("STORAGE MANAGER"))
+        if use_disk:
+            wait_for(lambda: contains("Disk is not formatted for Boreal."))
+        else:
+            wait_for(lambda: contains("No supported primary IDE disk."))
+        key("c")
+        wait_for(lambda: contains("Not checked"))
+        key("s"); wait_for(lambda: contains("Save RAM to disk?")); key("n")
+        wait_for(lambda: contains("Save cancelled; nothing was written."))
+        key("esc")
+        if use_disk:
+            assert Path(disk_path).read_bytes() == original_disk, "storage dashboard modified unformatted disk"
         stage = "filesystem"
         type_line("mkdir docs")
         type_line("cd docs")
@@ -539,6 +555,12 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             type_line("disk status")
             wait_for(lambda: contains("RAM filesystem: no changes since boot or last save/load."))
             type_line("write note ramchange")
+            type_line("storage")
+            wait_for(lambda: contains("STORAGE MANAGER"))
+            key("l"); wait_for(lambda: contains("Unsaved RAM: save before loading"))
+            key("0"); wait_for(lambda: contains("Unsaved RAM: save before loading"))
+            assert Path(disk_path).read_bytes() == disk_after_save, "refused load modified disk"
+            key("esc")
             type_line("disk compare")
             wait_for(lambda: contains("RAM files differ from the newest snapshot."))
             type_line("disk verify")
@@ -579,6 +601,22 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains_line("updatedx"))
             type_line("disk status")
             wait_for(lambda: contains("RAM filesystem: no changes since boot or last save/load."))
+            stage = "storage dashboard save and load"
+            type_line("storage")
+            wait_for(lambda: contains("STORAGE MANAGER"))
+            wait_for(lambda: contains("VALID  Gen 2"))
+            key("c"); wait_for(lambda: contains("RAM matches the newest snapshot."))
+            key("s"); wait_for(lambda: contains("Save RAM to disk?")); key("n")
+            wait_for(lambda: contains("Save cancelled; nothing was written."))
+            assert Path(disk_path).read_bytes() == disk_after_save, "cancelled save modified disk"
+            key("1"); wait_for(lambda: contains("Load slot 1?")); key("y")
+            wait_for(lambda: contains("Snapshot loaded; RAM files replaced."))
+            key("s"); wait_for(lambda: contains("Save RAM to disk?")); key("y")
+            wait_for(lambda: contains("Saved RAM to disk."))
+            assert Path(disk_path).read_bytes() != disk_after_save, "confirmed save did not update disk"
+            key("esc")
+            type_line("cat /docs/revision")
+            wait_for(lambda: contains_line("second"))
             # Exercise repeated format/write/flush/read cycles on this disposable
             # QEMU disk. A previous run hit an intermittent format I/O error.
             stage = "repeated disk format and save"
