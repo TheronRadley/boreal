@@ -49,6 +49,7 @@ static const struct entry programs[] = {
     ENTRY("parallel", "Run two foreground programs.", "parallel <program> <program>", "", "parallel spin hello", "Built-ins or supported ELF files.", "")
 };
 static const struct entry system[] = {
+    ENTRY("sysmon", "Open the read-only system monitor.", "sysmon", "", "sysmon", "Up/Down scrolls the log.", "R refreshes; Esc returns."),
     ENTRY("mem", "Show managed physical memory.", "mem", "", "mem", "Values are in KiB.", ""),
     ENTRY("uptime", "Show time since boot.", "uptime", "", "uptime", "", ""),
     ENTRY("dmesg", "Show the in-memory boot log.", "dmesg", "", "dmesg", "", ""),

@@ -13,6 +13,7 @@
 #include "user.h"
 #include "dashboard.h"
 #include "storage.h"
+#include "sysmon.h"
 #include "help.h"
 #include "browser.h"
 #include "editor.h"
@@ -25,7 +26,7 @@ static char history[HISTORY_SIZE][LINE_SIZE];
 static unsigned int history_count;
 static const char *const commands[] = {
     "help", "dashboard", "files", "clear", "echo", "about", "version", "color", "banner", "reboot", "halt",
-    "uptime", "mem", "fsinfo", "storage", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
+    "uptime", "mem", "fsinfo", "storage", "sysmon", "dmesg", "selftest", "disk", "run", "runhex", "runelf", "example", "parallel", "ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"
 };
 
 static int equal(const char *a, const char *b)
@@ -321,6 +322,7 @@ static void execute(char *line)
             execute(selected);
         }
     } else if (equal(cmd, "storage")) storage_run();
+    else if (equal(cmd, "sysmon")) sysmon_run();
     else if (equal(cmd, "files")) browser_run();
     else if (equal(cmd, "clear")) vga_clear();
     else if (equal(cmd, "echo")) { vga_puts(args); vga_putc('\n'); }

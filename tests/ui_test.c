@@ -19,10 +19,10 @@ static const char *const names[][12] = {
     {"ls", "pwd", "cd", "mkdir", "touch", "write", "cat", "cp", "mv", "rm", "edit", "vedit"},
     {"storage", "fsinfo", "disk status", "disk verify", "disk compare", "disk save", "disk load", "disk format"},
     {"run", "runhex", "runelf", "example", "parallel"},
-    {"mem", "uptime", "dmesg", "selftest", "about", "version", "reboot", "halt"},
+    {"sysmon", "mem", "uptime", "dmesg", "selftest", "about", "version", "reboot", "halt"},
     {"clear", "echo", "color", "banner"}
 };
-static const int counts[] = {3, 12, 8, 5, 8, 4};
+static const int counts[] = {3, 12, 8, 5, 9, 4};
 static int row_has(unsigned int y, const char *needle)
 {
     char line[VGA_WIDTH + 1];

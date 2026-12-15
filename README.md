@@ -88,6 +88,13 @@ terminal screen and cursor position are restored. Themes last for the current
 session only. This panel is a command launcher and system overview, **not a
 package manager**.
 
+Use `sysmon`, or select **System monitor** in the dashboard, to view a
+read-only panel with physical memory, uptime, RAM filesystem usage, and the
+kernel log. Up/Down scrolls the log; **R** refreshes its snapshot and returns to
+the beginning; Escape returns to the terminal. The values refresh on input,
+not continuously. Memory values describe managed physical frames, not disk
+space or the separate kernel heap. The in-memory log is lost on restart.
+
 Use `storage`, or select **Storage manager** in the dashboard, for a boxed
 snapshot panel. It shows the primary IDE disk, the two verified slots and the
 RAM change flag. Press **R** to refresh, **C** to compare RAM with the newest
@@ -131,6 +138,7 @@ dedicated formatted disk.
 dashboard               open the text-mode system panel
 files                   browse and manage RAM files in VGA text mode
 storage                 open the keyboard-driven snapshot manager
+sysmon                  inspect system information and the kernel log
 uptime                  elapsed time from the PIT
 mem                     free and managed 4 KiB physical frames
 fsinfo                  RAM node counts and total text bytes

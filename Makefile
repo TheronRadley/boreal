@@ -58,6 +58,10 @@ watch-iso:
 test:
 	@mkdir -p build/tests
 	$(PYTHON) tests/help_catalog_test.py
+	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/log_test.c kernel/core/log.c -o build/tests/log_test
+	./build/tests/log_test
+	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/sysmon_test.c kernel/ui/sysmon.c kernel/core/log.c -o build/tests/sysmon_test
+	./build/tests/sysmon_test
 	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/storage_test.c kernel/ui/storage.c -o build/tests/storage_test
 	./build/tests/storage_test
 	$(HOSTCC) $(CPPFLAGS) -std=c99 -Wall -Wextra -Werror tests/ui_test.c kernel/ui/help.c kernel/ui/dashboard.c -o build/tests/ui_test

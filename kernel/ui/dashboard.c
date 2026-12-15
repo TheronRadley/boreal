@@ -15,7 +15,7 @@ struct item { const char *label, *description, *command; };
 static const struct item items[] = {
     {"Command reference", "Browse available shell commands", "help"},
     {"About Boreal",      "Learn about this system",        "about"},
-    {"Memory",            "Inspect managed physical RAM",   "mem"},
+    {"System monitor",    "Inspect memory, RAM and log",   "sysmon"},
     {"Uptime",            "Show time since boot",            "uptime"},
     {"Browse files",      "Manage files in RAM",   "files"},
     {"Current directory", "Print the current path",         "pwd"},
