@@ -1,5 +1,6 @@
 #ifndef BOREAL_DISK_H
 #define BOREAL_DISK_H
+#include <stddef.h>
 #include <stdint.h>
 /* All operations target only the legacy primary IDE master. Formatting is
    destructive. Saving/loading uses explicit user commands, never boot-time. */
@@ -18,6 +19,9 @@ struct disk_comparison { unsigned int slot; uint32_t generation; int matches; };
 /* Compare logical RAM files with the newest validated snapshot; no writes,
    imports or dirty-flag changes. Output is set only on success. */
 enum disk_result disk_compare(struct disk_comparison *comparison);
+/* Validate and copy exactly one slot without touching live RAM or writing disk.
+   Buffer and generation are unchanged on failure; no fallback to another slot. */
+enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capacity, uint32_t *generation);
 enum disk_result disk_format(void);
 enum disk_result disk_save(void);
 /* With discard_changes == 0, refuse to replace a modified RAM filesystem. */

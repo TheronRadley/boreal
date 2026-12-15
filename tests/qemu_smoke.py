@@ -85,6 +85,18 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
                 key(names.get(char, char))
             key("ret")
 
+        def select_snapshot_entry(name):
+            # Follow the highlighted row rather than relying on allocation order.
+            for _ in range(32):
+                data = screen_data()
+                for row in range(5, 20):
+                    if data[(row * 80 + 2) * 2 + 1] >> 4 == 1:
+                        label = data[(row * 80 + 9) * 2:(row * 80 + 35) * 2:2].decode("ascii", "replace").strip()
+                        if label == name:
+                            return
+                key("down")
+            raise AssertionError(f"snapshot entry not found: {name}")
+
         stage = "initial boot"
         wait_for(lambda: contains("boreal@tty1:/$ "))
         stage = "RAM filesystem usage"
@@ -406,6 +418,11 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             wait_for(lambda: contains("No supported primary IDE disk."))
         key("c")
         wait_for(lambda: contains("Not checked"))
+        key("p"); wait_for(lambda: contains("Preview which slot?")); key("0")
+        if use_disk:
+            wait_for(lambda: "Disk is not formatted" in screen().splitlines()[23])
+        else:
+            wait_for(lambda: "No supported primary IDE disk" in screen().splitlines()[23])
         key("s"); wait_for(lambda: contains("Save RAM to disk?")); key("n")
         wait_for(lambda: contains("Save cancelled; nothing was written."))
         key("esc")
@@ -574,6 +591,25 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             type_line("write note ramchange")
             type_line("storage")
             wait_for(lambda: contains("STORAGE MANAGER"))
+            key("p"); wait_for(lambda: contains("Preview which slot?")); key("0")
+            wait_for(lambda: contains("SNAPSHOT BROWSER"))
+            wait_for(lambda: contains("READ ONLY"))
+            select_snapshot_entry("docs"); key("ret")
+            wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
+            select_snapshot_entry("note")
+            wait_for(lambda: contains("updatedx"))
+            assert "ramchange" not in screen(), "preview showed live RAM instead of snapshot"
+            key("ret"); wait_for(lambda: contains("SNAPSHOT FILE"))
+            wait_for(lambda: contains("updatedx")); key("esc")
+            wait_for(lambda: contains("SNAPSHOT BROWSER")); key("esc")
+            wait_for(lambda: contains("Preview closed; RAM and disk unchanged."))
+            key("p"); wait_for(lambda: contains("Preview which slot?")); key("1")
+            wait_for(lambda: contains("SNAPSHOT BROWSER"))
+            select_snapshot_entry("docs"); key("ret")
+            wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
+            wait_for(lambda: contains("revision"))
+            key("esc"); wait_for(lambda: contains("STORAGE MANAGER"))
+            assert Path(disk_path).read_bytes() == disk_after_save, "snapshot preview modified disk"
             key("l"); wait_for(lambda: contains("Unsaved RAM: save before loading"))
             key("0"); wait_for(lambda: contains("Unsaved RAM: save before loading"))
             assert Path(disk_path).read_bytes() == disk_after_save, "refused load modified disk"

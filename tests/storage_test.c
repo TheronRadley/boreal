@@ -9,7 +9,7 @@
 #include <string.h>
 
 static uint16_t cells[VGA_WIDTH * VGA_HEIGHT], original[VGA_WIDTH * VGA_HEIGHT];
-static int captures, restores, hides, shows, dirty, saves, latest_loads, slot_loads[2], verifies, comparisons;
+static int captures, restores, hides, shows, dirty, saves, latest_loads, slot_loads[2], verifies, comparisons, previews;
 static enum disk_result device = DISK_OK, save_result = DISK_OK;
 struct step { char key; const char *visible; int saves, loads, dirty; };
 static const struct step *script;
@@ -54,6 +54,17 @@ enum disk_result disk_compare(struct disk_comparison *comparison)
     comparison->slot = 1; comparison->generation = 13; comparison->matches = !dirty;
     return DISK_OK;
 }
+enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capacity, uint32_t *generation)
+{
+    assert(slot < 2 && capacity == FS_SNAPSHOT_SIZE);
+    if (device != DISK_OK) return device;
+    out[0] = 42; *generation = 12 + slot; return DISK_OK;
+}
+int snapshot_browser_run(const uint8_t *data, unsigned int slot, uint32_t generation)
+{
+    assert(data[0] == 42 && slot == 0 && generation == 12 && dirty);
+    ++previews; return 0;
+}
 enum disk_result disk_save(void)
 {
     ++saves;
@@ -90,6 +101,8 @@ int main(void)
     memcpy(original, cells, sizeof(cells));
     const struct step no_disk[] = {
         {'c', "No supported primary IDE disk.", 0, 0, 0},
+        {'p', "No supported primary IDE disk.", 0, 0, 0},
+        {'0', "Preview which slot?", 0, 0, 0},
         {'s', "No supported primary IDE disk.", 0, 0, 0},
         {'x', "Save RAM to disk?", 0, 0, 0},
         {'n', "Save RAM to disk?", 0, 0, 0},
@@ -99,7 +112,11 @@ int main(void)
     device = DISK_NO_DEVICE; run(no_disk);
     assert(!saves && !latest_loads && comparisons == 1);
     const struct step operations[] = {
-        {'l', "Unsaved changes", 0, 0, 1},
+        {'p', "Unsaved changes", 0, 0, 1},
+        {'0', "Preview which slot?", 0, 0, 1},
+        {'p', "Preview closed; RAM and disk unchanged.", 0, 0, 1},
+        {KEY_ESCAPE, "Preview which slot?", 0, 0, 1},
+        {'l', "Preview cancelled", 0, 0, 1},
         {'0', "Unsaved RAM: save before loading", 0, 0, 1},
         {'s', "Unsaved RAM: save before loading", 0, 0, 1},
         {'n', "Save RAM to disk?", 0, 0, 1},
@@ -131,7 +148,7 @@ int main(void)
         {KEY_ESCAPE, "Disk I/O or verification error.", 2, 3, 1}
     };
     device = DISK_IO_ERROR; run(read_error);
-    assert(captures == 4 && restores == 4 && hides == 4 && shows == 4);
+    assert(captures == 4 && restores == 4 && hides == 5 && shows == 4 && previews == 1);
     assert(verifies >= 9 && comparisons == 3);
     puts("VGA storage manager safety and interaction tests passed");
     return 0;

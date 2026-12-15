@@ -2,12 +2,14 @@
 #include "disk.h"
 #include "fs.h"
 #include "keyboard.h"
+#include "snapshot_browser.h"
 #include "vga.h"
 #include <stdint.h>
 
 /* Disk formatting is intentionally absent. No operation here discards dirty
    RAM, even if the user confirms a load. The disk layer checks again. */
 static struct vga_snapshot saved_screen;
+static uint8_t preview[FS_SNAPSHOT_SIZE];
 
 static void fill(unsigned int x, unsigned int y, unsigned int w, unsigned int h, uint8_t fg, uint8_t bg)
 {
@@ -87,14 +89,14 @@ static void draw(enum disk_result result, const struct disk_report *report, cons
     text(42, 8, "S  Save RAM to disk", 35, VGA_WHITE, VGA_BLACK);
     text(42, 10, "L  Load newest available", 35, VGA_WHITE, VGA_BLACK);
     text(42, 12, "0 / 1  Load an exact slot", 35, VGA_WHITE, VGA_BLACK);
-    text(42, 14, "Load may fall back on read error.", 35, VGA_DARK_GREY, VGA_BLACK);
-    text(42, 15, "Saving may replace the older slot.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(42, 17, "Loading replaces all RAM files.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(42, 14, "P  Preview a saved slot", 35, VGA_WHITE, VGA_BLACK);
+    text(42, 16, "Save may replace the older slot.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(42, 17, "Load replaces RAM; may fall back.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
     text(42, 19, "Unsaved RAM cannot be discarded", 35, VGA_LIGHT_GREY, VGA_BLACK);
     text(42, 20, "here. Formatting is not offered.", 35, VGA_LIGHT_GREY, VGA_BLACK);
     text(2, 23, message, 76, warning ? VGA_LIGHT_RED : VGA_LIGHT_BROWN, VGA_BLACK);
     fill(0, 24, VGA_WIDTH, 1, VGA_WHITE, VGA_BLUE);
-    text(2, 24, "R Refresh  C Compare  S Save  L Load  0/1 Slot  ESC Return", 76, VGA_WHITE, VGA_BLUE);
+    text(2, 24, "R Refresh  C Compare  P Preview  S Save  L Load  0/1 Slot  ESC Return", 76, VGA_WHITE, VGA_BLUE);
 }
 /* Only an explicit Y authorizes a write or a RAM replacement. */
 static int confirm(void)
@@ -128,6 +130,20 @@ void storage_run(void)
             enum disk_result check = disk_compare(&comparison);
             if (check == DISK_OK) message = comparison.matches ? "RAM matches the newest snapshot." : "RAM differs from the newest snapshot.";
             else { message = result_message(check); warning = 1; }
+        } else if (key == 'p' || key == 'P') {
+            draw(result, &report, "Preview which slot? Press 0 or 1; ESC cancels.", 0);
+            char choice;
+            do { choice = keyboard_getchar(); } while (choice != '0' && choice != '1' && choice != KEY_ESCAPE);
+            if (choice == KEY_ESCAPE) { message = "Preview cancelled; nothing changed."; continue; }
+            uint32_t generation;
+            enum disk_result read = disk_read_snapshot((unsigned int)(choice - '0'), preview, sizeof(preview), &generation);
+            if (read != DISK_OK) {
+                message = read == DISK_NO_SNAPSHOT ? "Selected slot invalid or empty." : result_message(read);
+                warning = 1;
+            }
+            else if (snapshot_browser_run(preview, (unsigned int)(choice - '0'), generation) < 0) {
+                message = "Snapshot validation failed."; warning = 1;
+            } else { vga_cursor_visible(0); message = "Preview closed; RAM and disk unchanged."; }
         } else if (key == 's' || key == 'S') {
             draw(result, &report, "Save RAM to disk? Older slot may be replaced. Y / N", 1);
             if (!confirm()) { message = "Save cancelled; nothing was written."; continue; }

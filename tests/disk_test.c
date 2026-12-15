@@ -8,6 +8,7 @@
 
 #define SECTORS 300u
 static uint8_t image[SECTORS][512], baseline[SECTORS][512];
+static uint8_t preview[FS_SNAPSHOT_SIZE], sentinel[FS_SNAPSHOT_SIZE];
 static int present = 1, writes, fail_after = -1, reads, fail_reads;
 static int flushes, fail_flush_after = -1, fail_lba = -1, write_operations;
 static int corrupt_on_write = -1, ignore_on_write = -1, fail_read_at_write_count = -1;
@@ -36,11 +37,21 @@ int main(void)
     fs_init();
     struct disk_report report;
     struct disk_comparison comparison = { 99, 99, 99 };
+    uint32_t generation = 99;
+    memset(preview, 0xA5, sizeof(preview)); memset(sentinel, 0xA5, sizeof(sentinel));
+    int preview_reads = reads;
+    assert(disk_read_snapshot(2, preview, sizeof(preview), &generation) == DISK_NO_SNAPSHOT);
+    assert(disk_read_snapshot(0, NULL, sizeof(preview), &generation) == DISK_IO_ERROR);
+    assert(disk_read_snapshot(0, preview, sizeof(preview) - 1, &generation) == DISK_IO_ERROR);
+    assert(disk_read_snapshot(0, preview, sizeof(preview), NULL) == DISK_IO_ERROR);
+    assert(generation == 99 && reads == preview_reads && !memcmp(preview, sentinel, sizeof(preview)));
     assert(disk_compare(NULL) == DISK_IO_ERROR);
     assert(disk_verify(NULL) == DISK_IO_ERROR);
     assert(!fs_has_unsaved_changes());
     present = 0; assert(disk_status() == DISK_NO_DEVICE);
     assert(disk_compare(&comparison) == DISK_NO_DEVICE && comparison.slot == 99);
+    assert(disk_read_snapshot(0, preview, sizeof(preview), &generation) == DISK_NO_DEVICE);
+    assert(generation == 99 && !memcmp(preview, sentinel, sizeof(preview)));
     assert(disk_verify(&report) == DISK_NO_DEVICE);
     assert(report.newest == -1 && report.slots[0].state == DISK_SLOT_UNKNOWN);
     assert(disk_format() == DISK_NO_DEVICE && !fs_has_unsaved_changes());
@@ -54,6 +65,8 @@ int main(void)
     assert(disk_verify(&report) == DISK_UNFORMATTED);
     assert(report.slots[0].state == DISK_SLOT_UNKNOWN && report.slots[1].state == DISK_SLOT_UNKNOWN);
     assert(disk_compare(&comparison) == DISK_UNFORMATTED && comparison.slot == 99);
+    assert(disk_read_snapshot(0, preview, sizeof(preview), &generation) == DISK_UNFORMATTED);
+    assert(generation == 99 && !memcmp(preview, sentinel, sizeof(preview)));
     assert(disk_save() == DISK_UNFORMATTED);
     assert(!memcmp(image[0], "foreign data", 13));
     assert(disk_format() == DISK_OK && fs_has_unsaved_changes());
@@ -63,6 +76,8 @@ int main(void)
     assert(write_operations == writes_before && fs_has_unsaved_changes());
     assert(disk_load(0) == DISK_UNSAVED);
     assert(disk_compare(&comparison) == DISK_NO_SNAPSHOT && comparison.slot == 99);
+    assert(disk_read_snapshot(0, preview, sizeof(preview), &generation) == DISK_NO_SNAPSHOT);
+    assert(generation == 99 && !memcmp(preview, sentinel, sizeof(preview)));
     assert(disk_load(1) == DISK_NO_SNAPSHOT && fs_has_unsaved_changes());
     assert(fs_mkdir("/docs") > 0);
     assert(fs_touch("/docs/note") > 0);
@@ -155,7 +170,26 @@ int main(void)
     memcpy(baseline, image, sizeof(image));
     /* Explicit recovery is read-only, does not silently bypass dirty RAM,
        and must load exactly the requested generation. */
-    int recovery_reads = reads, recovery_writes = write_operations;
+    int recovery_writes = write_operations;
+    int cwd_before_preview = fs_cwd();
+    assert(disk_read_snapshot(0, preview, sizeof(preview), &generation) == DISK_OK && generation == 1);
+    assert(fs_snapshot_valid(preview));
+    int saved_docs = fs_snapshot_child_at(preview, 0, 0);
+    int saved_note = fs_snapshot_child_at(preview, saved_docs, 0);
+    assert(!strcmp(fs_snapshot_read(preview, saved_note), "original"));
+    assert(disk_read_snapshot(1, preview, sizeof(preview), &generation) == DISK_OK && generation == 2);
+    saved_docs = fs_snapshot_child_at(preview, 0, 0);
+    saved_note = fs_snapshot_child_at(preview, saved_docs, 0);
+    assert(!strcmp(fs_snapshot_read(preview, saved_note), "new version"));
+    assert(fs_has_unsaved_changes() && fs_cwd() == cwd_before_preview);
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "unsaved"));
+    assert(write_operations == recovery_writes && !memcmp(image, baseline, sizeof(image)));
+    memset(preview, 0xA5, sizeof(preview)); generation = 99;
+    fail_lba = 1;
+    assert(disk_read_snapshot(0, preview, sizeof(preview), &generation) == DISK_IO_ERROR);
+    assert(generation == 99 && !memcmp(preview, sentinel, sizeof(preview)));
+    fail_lba = -1;
+    int recovery_reads = reads;
     assert(disk_load_slot(2, 1) == DISK_NO_SNAPSHOT && reads == recovery_reads);
     assert(disk_load_slot(0, 0) == DISK_UNSAVED && reads == recovery_reads);
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "unsaved"));
@@ -226,6 +260,9 @@ int main(void)
     unsigned int data_sectors = (FS_SNAPSHOT_SIZE + 511u) / 512u;
     unsigned int second_slot_data = 1u + (1u + data_sectors) + 1u;
     image[second_slot_data][0] ^= 1;
+    memset(preview, 0xA5, sizeof(preview)); generation = 99;
+    assert(disk_read_snapshot(1, preview, sizeof(preview), &generation) == DISK_NO_SNAPSHOT);
+    assert(generation == 99 && !memcmp(preview, sentinel, sizeof(preview)));
     assert(disk_verify(&report) == DISK_OK && report.newest == 0);
     assert(report.slots[0].state == DISK_SLOT_VALID && report.slots[1].state == DISK_SLOT_INVALID);
     assert(disk_compare(&comparison) == DISK_OK && comparison.slot == 0 && !comparison.matches);
