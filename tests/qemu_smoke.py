@@ -597,6 +597,14 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("p"); wait_for(lambda: contains("Preview which slot?")); key("0")
             wait_for(lambda: contains("SNAPSHOT BROWSER"))
             wait_for(lambda: contains("READ ONLY"))
+            key("d"); wait_for(lambda: contains("SNAPSHOT CHANGES"))
+            wait_for(lambda: contains("/docs/note")); wait_for(lambda: contains("/docs/revision"))
+            wait_for(lambda: contains("EDIT")); wait_for(lambda: contains("RAM only:"))
+            key("c"); wait_for(lambda: contains("FILE COMPARISON"))
+            wait_for(lambda: contains("updatedx")); wait_for(lambda: contains("ramchange"))
+            key("esc"); wait_for(lambda: contains("SNAPSHOT CHANGES"))
+            key("esc"); wait_for(lambda: contains("SNAPSHOT BROWSER"))
+            assert Path(disk_path).read_bytes() == disk_after_save, "change overview modified disk"
             select_snapshot_entry("docs"); key("ret")
             wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
             select_snapshot_entry("note")
@@ -690,6 +698,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             # Recover a single file into /, save it, then verify it after reset.
             key("p"); wait_for(lambda: contains("Preview which slot?")); key("1")
             wait_for(lambda: contains("SNAPSHOT BROWSER"))
+            key("d"); wait_for(lambda: contains("No differences found."))
+            key("esc"); wait_for(lambda: contains("SNAPSHOT BROWSER"))
             select_snapshot_entry("docs"); key("ret")
             wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
             select_snapshot_entry("note"); key("c")

@@ -36,8 +36,16 @@ snapshot, **P** then **0** or **1** to preview a saved slot, **S** to save,
 **L** to load the latest available snapshot, or **0** / **1** to load an exact
 slot. Previewing validates the selected slot without changing RAM files,
 the unsaved flag, or the disk. Use Up/Down and Enter to browse saved folders
-and files, Backspace to go to a parent, and Escape to return. To compare a
-saved file with RAM, select it and press **C**. The read-only comparison uses
+and files, Backspace to go to a parent, and Escape to return. Press **D** in
+any snapshot directory to see a read-only overview of changes across the whole
+saved filesystem and RAM. It lists saved-only entries, RAM-only entries, edited
+files, and file/directory type conflicts by absolute path. Descendants are
+listed separately; renames appear as a saved-only and a RAM-only path. Use
+Up/Down to select, **C** to compare a selected saved file, and Escape or
+Backspace to return. Long paths show their tail with an ellipsis. The overview
+never changes RAM, the unsaved flag, or disk; it is not a backup.
+
+To compare a saved file with RAM, select it and press **C**. The read-only comparison uses
 the same absolute path in RAM (not the shell's current directory), shows a
 missing path or directory, and displays saved and RAM bytes side by side.
 Red marks differing byte positions; Up/Down scrolls 32 bytes and Escape or

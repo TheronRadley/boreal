@@ -38,6 +38,11 @@ use `disk save` first or explicitly run `reboot discard` / `halt discard` to
 lose them. A VM reset, power loss, or host shutdown bypasses these protections.
 Unformatted disks are never written by `disk save`.
 
+For a path-by-path view before loading anything, open `storage`, press **P**
+and choose a validated slot, then press **D** in the snapshot browser. This
+read-only overview compares the entire saved tree to RAM. See the [shell and
+VGA guide](shell.md) for the labels and controls. It is not a backup.
+
 The disk format has two checksummed snapshot slots so an interrupted save can
 leave the previous valid snapshot available. On save, Boreal reads back the
 invalidated slot header, byte-checks the flushed payload before committing it,

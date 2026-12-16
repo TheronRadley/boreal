@@ -9,6 +9,7 @@
 #define VIEW_ROWS 17u
 #define COMPARE_WIDTH 32u
 #define COMPARE_ROWS 16u
+#define DIFF_ROWS 16u
 static struct vga_snapshot saved_screen;
 
 static void fill(unsigned int x, unsigned int y, unsigned int w, unsigned int h, uint8_t fg, uint8_t bg)
@@ -157,6 +158,90 @@ static void compare_file(const uint8_t *data, int node, unsigned int slot, uint3
         else if (key == KEY_DOWN && offset + COMPARE_WIDTH * COMPARE_ROWS < max_len) offset += COMPARE_WIDTH;
     }
 }
+static const char *diff_label(enum fs_diff_kind kind)
+{
+    switch (kind) {
+    case FS_DIFF_SAVED_ONLY: return "SAVED";
+    case FS_DIFF_RAM_ONLY: return "RAM";
+    case FS_DIFF_CHANGED: return "EDIT";
+    case FS_DIFF_TYPE: return "TYPE";
+    }
+    return "?";
+}
+static void diff_path(const uint8_t *data, const struct fs_diff_entry *entry,
+                      unsigned int x, unsigned int y, unsigned int width, uint8_t bg)
+{
+    char result[FS_PATH_MAX];
+    int ok = entry->saved_node >= 0 ? fs_snapshot_get_path(data, entry->saved_node, result, sizeof(result)) :
+                                     fs_get_path(entry->live_node, result, sizeof(result));
+    if (ok < 0) { text(x, y, "(invalid path)", width, VGA_LIGHT_RED, bg); return; }
+    unsigned int len = byte_length(result);
+    if (len > width) {
+        text(x, y, "...", 3, VGA_LIGHT_CYAN, bg);
+        text(x + 3, y, result + len - (width - 3), width - 3, VGA_WHITE, bg);
+    } else text(x, y, result, width, VGA_WHITE, bg);
+}
+/* Changes are by absolute path across the whole filesystem, not just the
+   directory being browsed. This screen offers no mutating actions. */
+static void view_differences(const uint8_t *data, unsigned int slot, uint32_t generation)
+{
+    struct fs_diff diff;
+    if (fs_snapshot_diff(data, &diff) < 0) return;
+    unsigned int totals[4] = {0}, selected = 0, top = 0;
+    const char *status = 0;
+    for (unsigned int i = 0; i < diff.count; ++i) ++totals[diff.entries[i].kind];
+    for (;;) {
+        header("SNAPSHOT CHANGES"); box(0, 48); box(48, 32);
+        text(3, 2, " CHANGES AT SAME PATH ", 23, VGA_LIGHT_CYAN, VGA_BLACK);
+        text(51, 2, " SUMMARY ", 10, VGA_LIGHT_CYAN, VGA_BLACK);
+        text(3, 3, "KIND    ABSOLUTE PATH", 40, VGA_LIGHT_BROWN, VGA_BLACK);
+        if (!diff.count) text(3, 5, "No differences found.", 40, VGA_LIGHT_GREEN, VGA_BLACK);
+        for (unsigned int i = 0; i < DIFF_ROWS && top + i < diff.count; ++i) {
+            const struct fs_diff_entry *entry = &diff.entries[top + i];
+            uint8_t bg = top + i == selected ? VGA_BLUE : VGA_BLACK;
+            fill(2, 4 + i, 44, 1, VGA_WHITE, bg);
+            text(3, 4 + i, top + i == selected ? ">" : " ", 1, VGA_LIGHT_CYAN, bg);
+            text(5, 4 + i, diff_label(entry->kind), 5, VGA_LIGHT_BROWN, bg);
+            diff_path(data, entry, 12, 4 + i, 33, bg);
+        }
+        text(3, 21, "SAVED / RAM / EDIT / TYPE", 42, VGA_LIGHT_GREY, VGA_BLACK);
+        text(51, 3, "Slot:", 5, VGA_LIGHT_GREY, VGA_BLACK); number(57, 3, slot);
+        text(61, 3, "Gen:", 4, VGA_LIGHT_GREY, VGA_BLACK); number(66, 3, generation);
+        text(51, 5, "Saved only:", 12, VGA_LIGHT_GREY, VGA_BLACK); number(65, 5, totals[FS_DIFF_SAVED_ONLY]);
+        text(51, 6, "RAM only:", 12, VGA_LIGHT_GREY, VGA_BLACK); number(65, 6, totals[FS_DIFF_RAM_ONLY]);
+        text(51, 7, "Edited files:", 13, VGA_LIGHT_GREY, VGA_BLACK); number(65, 7, totals[FS_DIFF_CHANGED]);
+        text(51, 8, "Type conflicts:", 15, VGA_LIGHT_GREY, VGA_BLACK); number(67, 8, totals[FS_DIFF_TYPE]);
+        if (diff.count) {
+            const struct fs_diff_entry *entry = &diff.entries[selected];
+            text(51, 10, "SELECTED", 26, VGA_LIGHT_BROWN, VGA_BLACK);
+            text(51, 11, diff_label(entry->kind), 26, VGA_WHITE, VGA_BLACK);
+            text(51, 13, "Saved:", 7, VGA_LIGHT_GREY, VGA_BLACK);
+            text(59, 13, entry->saved_node < 0 ? "absent" :
+                 (fs_snapshot_is_dir(data, entry->saved_node) ? "directory" : "file"), 18, VGA_WHITE, VGA_BLACK);
+            text(51, 14, "RAM:", 7, VGA_LIGHT_GREY, VGA_BLACK);
+            text(59, 14, entry->live_node < 0 ? "absent" :
+                 (fs_is_dir(entry->live_node) ? "directory" : "file"), 18, VGA_WHITE, VGA_BLACK);
+            text(51, 16, "Path tail:", 26, VGA_LIGHT_GREY, VGA_BLACK);
+            diff_path(data, entry, 51, 17, 26, VGA_BLACK);
+            text(51, 20, "C compares saved files", 26, VGA_LIGHT_CYAN, VGA_BLACK);
+        }
+        text(2, 23, status ? status : "Read-only: descendants are listed separately. Not a backup.", 76, VGA_LIGHT_BROWN, VGA_BLACK);
+        text(2, 24, "UP/DOWN Select   C Compare saved file   ESC / BACKSPACE Back", 76, VGA_WHITE, VGA_BLUE);
+        char key = keyboard_getchar();
+        if (key == KEY_ESCAPE || key == '\b') break;
+        status = 0;
+        if (key == KEY_UP && selected) --selected;
+        else if (key == KEY_DOWN && selected + 1 < diff.count) ++selected;
+        else if (key == 'c' || key == 'C') {
+            if (!diff.count || diff.entries[selected].saved_node < 0 ||
+                !fs_snapshot_read(data, diff.entries[selected].saved_node))
+                status = "Select a saved file to compare.";
+            else compare_file(data, diff.entries[selected].saved_node, slot, generation);
+        }
+        if (selected < top) top = selected;
+        if (selected >= top + DIFF_ROWS) top = selected - DIFF_ROWS + 1;
+    }
+}
 static unsigned int child_count(const uint8_t *data, int dir)
 {
     unsigned int count = 0;
@@ -195,8 +280,8 @@ static void draw(const uint8_t *data, unsigned int slot, uint32_t generation, in
             text(42, 21, "Enter opens full saved file", 35, VGA_LIGHT_GREY, VGA_BLACK);
         }
     } else text(42, 5, "No item selected", 35, VGA_DARK_GREY, VGA_BLACK);
-    text(2, 23, status ? status : "C compares same path in RAM; R restores. Disk is never written.", 76, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(2, 24, "UP/DOWN Select  ENTER Open  C Compare  R Restore  BACKSPACE Parent  ESC", 76, VGA_WHITE, VGA_BLUE);
+    text(2, 23, status ? status : "D lists all changes; C compares a file; R restores. No disk writes.", 76, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(2, 24, "UP/DN Select  ENTER Open  D Changes  C Compare  R Restore  BKSP Parent  ESC", 76, VGA_WHITE, VGA_BLUE);
 }
 /* Show the tail of a deep destination, explicitly marking truncation. */
 static void ram_path(unsigned int x, unsigned int y, unsigned int width)
@@ -291,6 +376,8 @@ int snapshot_browser_run(const uint8_t *data, unsigned int slot, uint32_t genera
         else if (key == KEY_DOWN && selected + 1 < count) ++selected;
         else if (key == '\b' || key == KEY_LEFT) {
             dir = fs_snapshot_parent_node(data, dir); selected = top = 0;
+        } else if (key == 'd' || key == 'D') {
+            view_differences(data, slot, generation);
         } else if (key == 'c' || key == 'C') {
             int node = count ? fs_snapshot_child_at(data, dir, selected) : -1;
             if (!fs_snapshot_read(data, node)) status = "Select a file to compare; directories are not supported.";
