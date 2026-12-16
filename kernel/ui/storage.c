@@ -98,6 +98,22 @@ static void draw(enum disk_result result, const struct disk_report *report, cons
     fill(0, 24, VGA_WIDTH, 1, VGA_WHITE, VGA_BLUE);
     text(2, 24, "R Refresh  C Compare  P Preview  S Save  L Load  0/1 Slot  ESC Return", 76, VGA_WHITE, VGA_BLUE);
 }
+/* Format a bounded result without libc; maximum is comfortably under 76 chars. */
+static void loaded_message(char *out, const struct disk_load_info *info)
+{
+    const char *prefix = "Loaded slot ";
+    while (*prefix) *out++ = *prefix++;
+    *out++ = (char)('0' + info->slot);
+    const char *middle = " gen ";
+    while (*middle) *out++ = *middle++;
+    char digits[10]; unsigned int count = 0; uint32_t value = info->generation;
+    do { digits[count++] = (char)('0' + value % 10); value /= 10; } while (value);
+    while (count) *out++ = digits[--count];
+    const char *suffix = info->fallback_or_uncertain ?
+                         ": fallback/read error; newest not confirmed." : ": RAM files replaced.";
+    while (*suffix) *out++ = *suffix++;
+    *out = '\0';
+}
 /* Only an explicit Y authorizes a write or a RAM replacement. */
 static int confirm(void)
 {
@@ -111,6 +127,8 @@ void storage_run(void)
 {
     struct disk_report report;
     struct disk_comparison comparison;
+    struct disk_load_info load_info;
+    char load_message[76];
     enum disk_result result;
     const char *message = "Refresh and compare are read-only. Save/load require confirmation.";
     int warning = 0;
@@ -166,10 +184,16 @@ void storage_run(void)
                                                 "Load available? This replaces all RAM files. Y / N";
             draw(result, &report, question, 1);
             if (!confirm()) { message = "Load cancelled; RAM files unchanged."; continue; }
-            enum disk_result load = (key == '0' || key == '1') ? disk_load_slot((unsigned int)(key - '0'), 0) : disk_load(0);
+            int exact = key == '0' || key == '1';
+            enum disk_result load = exact ? disk_load_slot((unsigned int)(key - '0'), 0) :
+                                            disk_load_report(0, &load_info);
             result = disk_verify(&report);
-            message = load == DISK_OK ? "Snapshot loaded; RAM files replaced." : result_message(load);
-            warning = load != DISK_OK;
+            if (load != DISK_OK) { message = result_message(load); warning = 1; }
+            else if (exact) message = "Snapshot loaded; RAM files replaced.";
+            else {
+                loaded_message(load_message, &load_info);
+                message = load_message; warning = load_info.fallback_or_uncertain;
+            }
         }
     }
     vga_restore(&saved_screen);

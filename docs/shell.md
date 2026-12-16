@@ -59,7 +59,10 @@ directory—and confirm with **Y**. An existing name is never overwritten;
 directories cannot be restored this way. Recovery creates a RAM file and marks
 the filesystem unsaved. It does not write to disk; use **S** in the storage
 manager or `disk save` separately to persist it. The snapshot itself is never
-modified. Latest loading can fall back to another valid slot after a read error. Save and load require Y/N confirmation; Escape
+modified. Latest loading can fall back to another validated slot after a read
+error or failed revalidation; the manager reports the slot and generation
+loaded and warns when the newest could not be confirmed. Save and load require
+Y/N confirmation; Escape
 cancels a confirmation or exits the manager. Loading is refused while RAM has
 unsaved changes. Save first, or return to the shell for the explicit
 `disk load ... discard` commands if you intentionally want to lose changes.

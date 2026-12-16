@@ -24,7 +24,16 @@ enum disk_result disk_compare(struct disk_comparison *comparison);
 enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capacity, uint32_t *generation);
 enum disk_result disk_format(void);
 enum disk_result disk_save(void);
-/* With discard_changes == 0, refuse to replace a modified RAM filesystem. */
+struct disk_load_info {
+    unsigned int slot;
+    uint32_t generation;
+    /* Initial slot read error or fallback after the preferred slot failed. */
+    int fallback_or_uncertain;
+};
+/* With discard_changes == 0, refuse to replace a modified RAM filesystem.
+   Report the exact loaded slot and generation; info is unchanged on failure.
+   A fallback/uncertain load may not contain the newest snapshot. */
+enum disk_result disk_load_report(int discard_changes, struct disk_load_info *info);
 enum disk_result disk_load(int discard_changes);
 /* Load exactly slot 0 or 1; never fall back to the other slot. */
 enum disk_result disk_load_slot(unsigned int slot, int discard_changes);

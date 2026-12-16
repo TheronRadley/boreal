@@ -5,6 +5,9 @@ use the form `vMAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Report the actual snapshot loaded and warn when fallback makes newest uncertain;
+  revalidate the chosen generation and payload before replacing RAM.
+
 - Add a read-only, path-by-path snapshot change overview in the storage browser.
 
 - Publish tested ISOs as CI artifacts and, for version tags, GitHub Releases

@@ -12,6 +12,8 @@ static uint8_t preview[FS_SNAPSHOT_SIZE], sentinel[FS_SNAPSHOT_SIZE];
 static int present = 1, writes, fail_after = -1, reads, fail_reads;
 static int flushes, fail_flush_after = -1, fail_lba = -1, write_operations;
 static int corrupt_on_write = -1, ignore_on_write = -1, fail_read_at_write_count = -1;
+static int watch_lba = -1, watch_hits, mutate_on_hit, fail_on_hit, mutate_payload;
+static unsigned int source_header, source_sectors;
 int ata_probe(void) { return present ? 0 : -1; }
 uint32_t ata_sectors(void) { return SECTORS; }
 int ata_read(uint32_t lba, uint8_t *buf)
@@ -19,6 +21,19 @@ int ata_read(uint32_t lba, uint8_t *buf)
     ++reads;
     if (lba >= SECTORS || fail_reads || (int)lba == fail_lba ||
         write_operations == fail_read_at_write_count) return -1;
+    if ((int)lba == watch_lba) {
+        ++watch_hits;
+        if (watch_hits == fail_on_hit) return -1;
+        if (watch_hits == mutate_on_hit) {
+            if (mutate_payload) {
+                /* Substitute another valid payload, keeping the chosen generation. */
+                uint8_t generation[4]; memcpy(generation, &image[lba][8], 4);
+                for (unsigned int i = 0; i < source_sectors; ++i)
+                    memcpy(image[lba + i], image[source_header + i], 512);
+                memcpy(&image[lba][8], generation, 4);
+            } else ++image[lba][8];
+        }
+    }
     memcpy(buf, image[lba], 512); return 0;
 }
 int ata_write(uint32_t lba, const uint8_t *buf)
@@ -256,6 +271,53 @@ int main(void)
     fail_reads = 0;
     assert(disk_load(1) == DISK_OK && !fs_has_unsaved_changes());
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "new version"));
+    /* Latest-load reporting preserves old callers but exposes fallback and
+       refuses a candidate changed between the two validation passes. */
+    int load_writes = write_operations;
+    struct disk_load_info load_info = {99, 99, 99};
+    assert(disk_load_report(0, NULL) == DISK_IO_ERROR);
+    assert(disk_load_report(0, &load_info) == DISK_OK);
+    assert(load_info.slot == 1 && load_info.generation == 2 && !load_info.fallback_or_uncertain);
+    assert(write_operations == load_writes);
+    assert(fs_write("/docs/note", "unsaved") == 0);
+    load_info.slot = 99; load_info.generation = 99; load_info.fallback_or_uncertain = 99;
+    assert(disk_load_report(0, &load_info) == DISK_UNSAVED);
+    assert(load_info.slot == 99 && load_info.generation == 99 && load_info.fallback_or_uncertain == 99);
+    /* Read error during discovery leaves newest uncertain. */
+    fail_lba = (int)second_header;
+    assert(disk_load_report(1, &load_info) == DISK_OK);
+    assert(load_info.slot == 0 && load_info.generation == 1 && load_info.fallback_or_uncertain);
+    assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
+    fail_lba = -1;
+    /* A transient failure on the chosen slot's second read triggers fallback. */
+    watch_lba = (int)second_header; watch_hits = 0; fail_on_hit = 2;
+    assert(disk_load_report(0, &load_info) == DISK_OK);
+    assert(load_info.slot == 0 && load_info.generation == 1 && load_info.fallback_or_uncertain);
+    fail_on_hit = 0;
+    /* A changed generation on the chosen slot must not be imported. */
+    memcpy(image, baseline, sizeof(image)); watch_hits = 0; mutate_on_hit = 2;
+    assert(disk_load_report(0, &load_info) == DISK_OK);
+    assert(load_info.slot == 0 && load_info.generation == 1 && load_info.fallback_or_uncertain);
+    /* Also reject a different but valid payload with the same generation. */
+    memcpy(image, baseline, sizeof(image)); watch_hits = 0; mutate_payload = 1;
+    source_header = 1; source_sectors = data_count + 1;
+    assert(disk_load_report(0, &load_info) == DISK_OK);
+    assert(load_info.slot == 0 && load_info.generation == 1 && load_info.fallback_or_uncertain);
+    /* With no alternative, failed revalidation must leave dirty RAM and the
+       output report intact even with an explicit discard request. */
+    memcpy(image, baseline, sizeof(image)); image[1][0] = 0;
+    watch_hits = 0; mutate_payload = 0;
+    assert(fs_cd("/docs") == 0 && fs_write("/docs/note", "keep") == 0);
+    int cwd_before_failure = fs_cwd(); fs_export(preview);
+    load_info.slot = 99; load_info.generation = 99; load_info.fallback_or_uncertain = 99;
+    assert(disk_load_report(1, &load_info) == DISK_IO_ERROR);
+    fs_export(sentinel);
+    assert(!memcmp(preview, sentinel, sizeof(preview)) && fs_has_unsaved_changes() && fs_cwd() == cwd_before_failure);
+    assert(load_info.slot == 99 && load_info.generation == 99 && load_info.fallback_or_uncertain == 99);
+    assert(write_operations == load_writes);
+    watch_lba = -1; mutate_on_hit = 0; memcpy(image, baseline, sizeof(image));
+    assert(disk_load(1) == DISK_OK && !fs_has_unsaved_changes());
+    memset(sentinel, 0xA5, sizeof(sentinel));
     /* Corrupt the newest slot's payload; the previous generation survives. */
     unsigned int data_sectors = (FS_SNAPSHOT_SIZE + 511u) / 512u;
     unsigned int second_slot_data = 1u + (1u + data_sectors) + 1u;

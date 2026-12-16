@@ -26,7 +26,16 @@ disk save               # explicitly save the entire RAM filesystem
 ```
 
 After a restart the filesystem begins empty; run `disk load` to replace the RAM
-filesystem with the last valid saved snapshot. Boreal tracks RAM filesystem
+filesystem with the latest available valid saved snapshot. The shell reports
+the slot and generation actually loaded and warns if a read error or fallback
+means the newest snapshot was not confirmed. The storage manager reports the
+same information for **L**. During selection, candidates are revalidated and
+must retain their generation and payload checksum before import. If the
+preferred candidate changes or cannot be read, an already validated alternate
+may be used with a warning. If no candidate passes revalidation, RAM remains
+unchanged even when `discard` was specified. Checksums detect accidental
+corruption; they are not cryptographic protection against malicious changes.
+Boreal tracks RAM filesystem
 changes and refuses `disk load` when they are unsaved. Use `disk save` first,
 or explicitly run `disk load discard` to replace and lose those changes.
 `disk status` and the dashboard show the change flag. The flag is conservative:

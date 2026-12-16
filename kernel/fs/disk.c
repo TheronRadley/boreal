@@ -190,24 +190,45 @@ enum disk_result disk_save(void)
     return DISK_OK;
 }
 
-enum disk_result disk_load(int discard_changes)
+enum disk_result disk_load_report(int discard_changes, struct disk_load_info *info)
 {
+    if (!info) return DISK_IO_ERROR;
     if (!discard_changes && fs_has_unsaved_changes()) return DISK_UNSAVED;
     enum disk_result result = disk_status();
     if (result != DISK_OK) return result;
-    uint32_t a = 0, b = 0;
-    int va = read_slot(0, &a), vb = read_slot(1, &b);
-    int preferred = va == 1 && vb == 1 ? (newer(b, a) ? 1 : 0) : (va == 1 ? 0 : (vb == 1 ? 1 : -1));
-    if (preferred < 0) return va < 0 || vb < 0 ? DISK_IO_ERROR : DISK_NO_SNAPSHOT;
-    uint32_t ignored;
-    if (read_slot((unsigned int)preferred, &ignored) == 1 && !fs_import(snapshot)) {
-        fs_mark_saved(); return DISK_OK;
+    uint32_t generation[2] = {0, 0}, digest[2] = {0, 0};
+    int valid[2];
+    for (unsigned int slot = 0; slot < 2; ++slot) {
+        valid[slot] = read_slot(slot, &generation[slot]);
+        if (valid[slot] == 1) digest[slot] = checksum(snapshot, FS_SNAPSHOT_SIZE);
     }
-    int other = preferred ^ 1;
-    if ((other == 0 ? va : vb) == 1 && read_slot((unsigned int)other, &ignored) == 1 && !fs_import(snapshot)) {
-        fs_mark_saved(); return DISK_OK;
+    int preferred = valid[0] == 1 && valid[1] == 1 ?
+                    (newer(generation[1], generation[0]) ? 1 : 0) :
+                    (valid[0] == 1 ? 0 : (valid[1] == 1 ? 1 : -1));
+    if (preferred < 0) return valid[0] < 0 || valid[1] < 0 ? DISK_IO_ERROR : DISK_NO_SNAPSHOT;
+    /* Revalidate the candidate before import. Never silently load a different
+       generation or payload than the one used for the selection. The checksum
+       is an integrity check, not protection against adversarial collisions. */
+    for (unsigned int attempt = 0; attempt < 2; ++attempt) {
+        unsigned int slot = (unsigned int)(preferred ^ (int)attempt);
+        if (valid[slot] != 1) continue;
+        uint32_t actual;
+        if (read_slot(slot, &actual) != 1 || actual != generation[slot] ||
+            checksum(snapshot, FS_SNAPSHOT_SIZE) != digest[slot]) continue;
+        if (fs_import(snapshot) < 0) continue;
+        fs_mark_saved();
+        info->slot = slot;
+        info->generation = actual;
+        info->fallback_or_uncertain = attempt != 0 || valid[0] < 0 || valid[1] < 0;
+        return DISK_OK;
     }
     return DISK_IO_ERROR;
+}
+
+enum disk_result disk_load(int discard_changes)
+{
+    struct disk_load_info info;
+    return disk_load_report(discard_changes, &info);
 }
 
 /* Explicit recovery is read-only on disk and never falls back to another slot.

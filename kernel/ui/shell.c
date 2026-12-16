@@ -250,6 +250,8 @@ static void disk_command(const char *args)
     enum disk_result result;
     int selected_slot = -1;
     struct disk_report report;
+    struct disk_load_info load_info;
+    int reported_load = 0;
     if (equal(args, "verify")) {
         result = disk_verify(&report);
         if (result == DISK_OK || report.slots[0].state != DISK_SLOT_UNKNOWN) {
@@ -272,8 +274,9 @@ static void disk_command(const char *args)
     } else if (equal(args, "status")) result = disk_status();
     else if (equal(args, "format erase")) result = disk_format();
     else if (equal(args, "save")) result = disk_save();
-    else if (equal(args, "load")) result = disk_load(0);
-    else if (equal(args, "load discard")) result = disk_load(1);
+    else if (equal(args, "load") || equal(args, "load discard")) {
+        reported_load = 1; result = disk_load_report(equal(args, "load discard"), &load_info);
+    }
     else if (equal(args, "load 0") || equal(args, "load 0 discard")) {
         selected_slot = 0; result = disk_load_slot(0, equal(args, "load 0 discard"));
     } else if (equal(args, "load 1") || equal(args, "load 1 discard")) {
@@ -300,7 +303,15 @@ static void disk_command(const char *args)
     else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
     else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
     else if (equal(args, "save")) vga_puts("RAM filesystem saved to disk.\n");
-    else vga_puts("Disk snapshot loaded; RAM filesystem replaced.\n");
+    else {
+        vga_puts("Disk snapshot loaded; RAM filesystem replaced.\n");
+        if (reported_load) {
+            vga_puts("Loaded slot "); console_u32(load_info.slot);
+            vga_puts(", generation "); console_u32(load_info.generation); vga_puts(".\n");
+            if (load_info.fallback_or_uncertain)
+                vga_puts("Warning: fallback or read error; newest snapshot not confirmed.\n");
+        }
+    }
 }
 static void execute(char *line)
 {

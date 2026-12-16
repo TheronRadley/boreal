@@ -72,10 +72,13 @@ enum disk_result disk_save(void)
     else dirty = 1;
     return save_result;
 }
-enum disk_result disk_load(int discard)
+static int load_fallback;
+enum disk_result disk_load_report(int discard, struct disk_load_info *info)
 {
-    assert(discard == 0 && !dirty);
-    ++latest_loads; return DISK_OK;
+    assert(discard == 0 && !dirty && info);
+    ++latest_loads;
+    info->slot = 1; info->generation = 13; info->fallback_or_uncertain = load_fallback;
+    return DISK_OK;
 }
 enum disk_result disk_load_slot(unsigned int slot, int discard)
 {
@@ -133,24 +136,30 @@ int main(void)
         {'y', "Load slot 1?", 1, 1, 0},
         {'l', "Snapshot loaded", 1, 2, 0},
         {'y', "Load available?", 1, 2, 0},
-        {'r', "Snapshot loaded", 1, 3, 0},
+        {'r', "Loaded slot 1 gen 13: RAM files replaced.", 1, 3, 0},
         {KEY_ESCAPE, "Refreshed", 1, 3, 0}
     };
     device = DISK_OK; dirty = 1; run(operations);
     assert(saves == 1 && latest_loads == 1 && slot_loads[0] == 1 && slot_loads[1] == 1);
+    const struct step fallback[] = {
+        {'l', "No changes since boot/save/load", 1, 3, 0},
+        {'y', "Load available?", 1, 3, 0},
+        {KEY_ESCAPE, "fallback/read error; newest not confirmed", 1, 4, 0}
+    };
+    load_fallback = 1; run(fallback);
     const struct step failed_save[] = {
-        {'s', "No changes since boot/save/load", 1, 3, 0},
-        {'y', "Save RAM to disk?", 1, 3, 0},
-        {'l', "Disk I/O or verification error.", 2, 3, 1},
-        {KEY_ESCAPE, "Unsaved RAM: save before loading", 2, 3, 1}
+        {'s', "No changes since boot/save/load", 1, 4, 0},
+        {'y', "Save RAM to disk?", 1, 4, 0},
+        {'l', "Disk I/O or verification error.", 2, 4, 1},
+        {KEY_ESCAPE, "Unsaved RAM: save before loading", 2, 4, 1}
     };
     save_result = DISK_IO_ERROR; run(failed_save);
     const struct step read_error[] = {
-        {'c', "Read error", 2, 3, 1},
-        {KEY_ESCAPE, "Disk I/O or verification error.", 2, 3, 1}
+        {'c', "Read error", 2, 4, 1},
+        {KEY_ESCAPE, "Disk I/O or verification error.", 2, 4, 1}
     };
     device = DISK_IO_ERROR; run(read_error);
-    assert(captures == 4 && restores == 4 && hides == 6 && shows == 4 && previews == 2);
+    assert(captures == 5 && restores == 5 && hides == 7 && shows == 5 && previews == 2);
     assert(verifies >= 9 && comparisons == 3);
     puts("VGA storage manager safety and interaction tests passed");
     return 0;

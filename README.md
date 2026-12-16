@@ -18,6 +18,7 @@ interrupt-driven PS/2 shell. It is not a secure or general-purpose OS.
 - [Storage and persistence](docs/storage.md)
 - [Experimental user programs](docs/programs.md)
 - [Architecture and limitations](#architecture-and-limitations)
+- [Development phases and status](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
 ## Try on Windows

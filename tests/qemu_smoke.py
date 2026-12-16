@@ -693,6 +693,9 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("s"); wait_for(lambda: contains("Save RAM to disk?")); key("n")
             wait_for(lambda: contains("Save cancelled; nothing was written."))
             assert Path(disk_path).read_bytes() == disk_after_save, "cancelled save modified disk"
+            key("l"); wait_for(lambda: contains("Load available?")); key("y")
+            wait_for(lambda: contains("Loaded slot 1 gen 2: RAM files replaced."))
+            assert Path(disk_path).read_bytes() == disk_after_save, "latest load modified disk"
             key("1"); wait_for(lambda: contains("Load slot 1?")); key("y")
             wait_for(lambda: contains("Snapshot loaded; RAM files replaced."))
             # Recover a single file into /, save it, then verify it after reset.
@@ -738,6 +741,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             stage = "restore after reset"
             type_line("disk load")
             wait_for(lambda: contains("Disk snapshot loaded; RAM filesystem replaced."))
+            wait_for(lambda: contains("Loaded slot "))
             type_line("cat /recovered")
             wait_for(lambda: contains_line("updatedx"))
             type_line("cat /docs/note")
