@@ -24,7 +24,7 @@ C_SOURCES := $(sort $(wildcard kernel/*/*.c kernel/*/*/*.c))
 ASM_SOURCES := $(sort $(wildcard kernel/*/*.asm kernel/*/*/*.asm))
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES)) $(patsubst %.asm,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 
-.PHONY: all iso run debug test test-sanitize test-coverage fuzz-smoke format lint watch-iso clean distclean FORCE
+.PHONY: all iso run debug test test-sanitize test-coverage fuzz-smoke format lint watch-iso splash-preview clean distclean FORCE
 all: $(ISO)
 iso: $(ISO)
 
@@ -68,8 +68,19 @@ debug:
 watch-iso:
 	$(PYTHON) tools/watch_iso.py
 
-test:
+build/boreal-boot.rgb: assets/branding/boreal-boot.png tools/prepare_boot_logo.py
+	$(PYTHON) tools/prepare_boot_logo.py $< $@
+
+# Host-only preview: does not change the OS boot path.
+splash-preview: build/boreal-boot.rgb
+	@mkdir -p build
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tools/splash_preview.c kernel/graphics/splash_raster.c -o build/splash-preview
+	./build/splash-preview
+
+test: build/boreal-boot.rgb
 	@mkdir -p $(TEST_DIR)
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/splash_raster_test.c kernel/graphics/splash_raster.c -o $(TEST_DIR)/splash_raster_test
+	./$(TEST_DIR)/splash_raster_test
 	$(PYTHON) tests/help_catalog_test.py
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/snapshot_browser_test.c kernel/ui/snapshot_browser.c kernel/fs/fs.c -o $(TEST_DIR)/snapshot_browser_test
 	./$(TEST_DIR)/snapshot_browser_test

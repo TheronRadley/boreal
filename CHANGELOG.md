@@ -5,6 +5,9 @@ use the form `vMAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Add the supplied boot artwork and a host-tested framebuffer splash rasterizer;
+  graphical boot integration is not yet available and text boot is unchanged.
+
 - Guard against in-session save retries after uncertain writes; add explicit
   snapshot review and risk acknowledgement in the shell and VGA manager.
 
