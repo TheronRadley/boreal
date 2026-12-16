@@ -1,4 +1,5 @@
 #include "memory.h"
+#include "boot_framebuffer.h"
 
 #define PAGE_SIZE 4096u
 #define FRAME_COUNT (128u * 1024u * 1024u / PAGE_SIZE)
@@ -62,9 +63,15 @@ void memory_init(uint32_t info_address)
     } else if (mb->flags & 1u) {
         region(0x100000, (uint64_t)mb->mem_upper * 1024u, 1);
     }
+    /* If a loader supplies a bounded framebuffer in RAM, never allocate its
+       backing pages even if an overly broad memory map marks them usable. */
+    uint32_t fb_address, fb_size;
+    if (boot_framebuffer_region((const uint8_t *)info_address, 116, &fb_address, &fb_size) == 0)
+        region(fb_address, fb_size, 0);
     /* Keep low memory, the entire kernel (including stack/heap), and modules. */
     region(0, (uint32_t)&__kernel_end, 0);
-    region(info_address, sizeof(*mb), 0);
+    /* Framebuffer metadata extends beyond the original memory-map prefix. */
+    region(info_address, (mb->flags & (1u << 12)) ? 116u : sizeof(*mb), 0);
     if (mb->flags & (1u << 6)) region(mb->mmap_addr, mb->mmap_length, 0);
     if (mb->flags & (1u << 3)) {
         const struct mb_module *modules = (const struct mb_module *)mb->mods_addr;

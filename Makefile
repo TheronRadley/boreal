@@ -79,6 +79,12 @@ splash-preview: build/boreal-boot.rgb
 
 test: build/boreal-boot.rgb
 	@mkdir -p $(TEST_DIR)
+	$(HOSTCC) $(CPPFLAGS) -Itests $(HOST_CFLAGS) -DBOREAL_VGA_TEST tests/vga_framebuffer_test.c kernel/drivers/vga.c kernel/graphics/framebuffer_console.c -o $(TEST_DIR)/vga_framebuffer_test
+	./$(TEST_DIR)/vga_framebuffer_test
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/framebuffer_console_test.c kernel/graphics/framebuffer_console.c -o $(TEST_DIR)/framebuffer_console_test
+	./$(TEST_DIR)/framebuffer_console_test
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/boot_framebuffer_test.c kernel/graphics/boot_framebuffer.c -o $(TEST_DIR)/boot_framebuffer_test
+	./$(TEST_DIR)/boot_framebuffer_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/splash_raster_test.c kernel/graphics/splash_raster.c -o $(TEST_DIR)/splash_raster_test
 	./$(TEST_DIR)/splash_raster_test
 	$(PYTHON) tests/help_catalog_test.py

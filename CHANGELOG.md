@@ -5,6 +5,9 @@ use the form `vMAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Add Multiboot framebuffer validation and an opt-in framebuffer-backed VGA
+  console, tested in host memory; graphical boot is not yet enabled.
+
 - Add the supplied boot artwork and a host-tested framebuffer splash rasterizer;
   graphical boot integration is not yet available and text boot is unchanged.
 

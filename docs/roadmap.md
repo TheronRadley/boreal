@@ -53,8 +53,9 @@ jobs and a hardened security boundary are not implemented.
 ## Later phases
 
 Graphical boot splash support is not yet integrated: a host-tested rasterizer
-and supplied artwork are available, but framebuffer negotiation, safe text-mode
-transition and nonblocking boot animation are still needed. See
+and supplied artwork are available, along with tested framebuffer metadata and
+an optional VGA-style framebuffer console. Real framebuffer negotiation and
+mapping, boot integration, fault handling and animation are still needed. See
 [boot graphics groundwork](boot-graphics.md).
 
 Networking, a graphical desktop, installation and broader hardware support are
