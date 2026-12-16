@@ -1,0 +1,4 @@
+{
+  "name": "Boreal kernel development",
+  "build": { "dockerfile": "Dockerfile" }
+}

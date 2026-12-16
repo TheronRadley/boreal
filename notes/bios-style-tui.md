@@ -48,7 +48,7 @@ For new screens, check:
 | File manager | Type `files` | Browses and manages RAM files in boxed panels. |
 | Text editor | Type `vedit <file>` | Opens a full-screen, keyboard-driven editor. |
 
-For the current controls and storage precautions, see the [Boreal README](../README.md#shell).
+For the current controls and storage precautions, see the [shell and VGA guide](../docs/shell.md).
 
 ## My notes
 

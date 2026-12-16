@@ -29,11 +29,14 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         with open(disk_path, "wb") as disk:
             disk.write(b"foreign data")
             disk.truncate(2 * 1024 * 1024)
+    log_dir = Path("build/qemu-logs")
+    log_dir.mkdir(parents=True, exist_ok=True)
+    qemu_log = (log_dir / ("qemu-disk.log" if use_disk else "qemu-no-disk.log")).open("wb")
     process = subprocess.Popen([
         "qemu-system-i386", "-machine", "pc", "-m", "64M", "-boot", "d",
         "-cdrom", "boreal.iso", "-display", "none",
         "-monitor", f"unix:{sock_path},server=on,wait=off",
-    ] + (["-drive", f"file={disk_path},format=raw,if=ide,index=0"] if use_disk else []), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    ] + (["-drive", f"file={disk_path},format=raw,if=ide,index=0"] if use_disk else []), stdout=qemu_log, stderr=subprocess.STDOUT)
     stage = "starting QEMU"
     try:
         wait_for(lambda: os.path.exists(sock_path))
@@ -770,3 +773,4 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        qemu_log.close()
