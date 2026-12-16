@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Cache downloaded apt packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: apt-ubuntu-24.04-boreal-v1-${{ hashFiles('.github/workflows/ci.yml') }}
+      - name: Install build and test tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/apt-archives/partial"
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::archives="$RUNNER_TEMP/apt-archives" \
+            -o Binary::apt::APT::Keep-Downloaded-Packages=true \
+            gcc-multilib nasm grub-pc-bin grub-common xorriso mtools qemu-system-x86 gcovr clang clang-format cppcheck libclang-rt-dev
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/apt-archives"
+      - name: Build ISO
+        run: |
+          make -j"$(nproc)" iso
+          grub-file --is-x86-multiboot build/boreal.bin
+      - name: Host tests, sanitizers and coverage
+        run: |
+          make lint
+          make test
+          make test-sanitize
+          make test-coverage
+          make fuzz-smoke
+      - name: QEMU smoke tests
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/qemu-logs
+          python3 -u tests/qemu_smoke.py 2>&1 | tee build/qemu-logs/smoke-no-disk.log
+          python3 -u tests/qemu_smoke.py --disk 2>&1 | tee build/qemu-logs/smoke-disk.log
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qemu-diagnostics
+          path: |
+            build/qemu-logs/
+            build/fuzz/crash-*
+            build/fuzz/timeout-*
+          if-no-files-found: ignore
+      - name: Upload host coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: host-coverage
+          path: build/coverage/
+          if-no-files-found: error
+      - name: Upload tested ISO
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: boreal-iso
+          path: boreal.iso
+          if-no-files-found: error
