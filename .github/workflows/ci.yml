@@ -50,6 +50,8 @@ jobs:
           python3 -u tests/qemu_smoke.py 2>&1 | tee build/qemu-logs/smoke-no-disk.log
           python3 -u tests/qemu_smoke.py --disk 2>&1 | tee build/qemu-logs/smoke-disk.log
           python3 -u tests/qemu_ambiguous.py 2>&1 | tee build/qemu-logs/ambiguous.log
+          make -j"$(nproc)" BUILD_DIR=build/fb-paging-test ISO=build/fb-paging-test/boreal.iso CPPFLAGS="-Iinclude -DBOREAL_FB_MAPPING_BOOT_TEST" iso
+          python3 -u tests/qemu_framebuffer_paging.py build/fb-paging-test/boreal.iso 2>&1 | tee build/qemu-logs/framebuffer-paging.log
       - name: Upload diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

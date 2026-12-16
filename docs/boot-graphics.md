@@ -62,9 +62,8 @@ rejection of malformed surfaces. The preview requires a PPM image viewer.
 
 ## Prerequisites for real boot integration
 
-1. Negotiate a suitable Multiboot framebuffer and map it correctly across
-   paging and all user address spaces, including physical addresses above
-   128 MiB. Validate that the address range is safe for the platform; reject
+1. Negotiate a suitable Multiboot framebuffer, validate that its address range
+   is safe for the platform, and connect the existing mapping to boot. Reject
    unsupported formats and arrange a fallback before changing the display.
 2. Integrate and test the framebuffer-backed console on actual virtual-device
    modes, including exception diagnostics, cursor and full dashboard behavior.

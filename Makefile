@@ -79,6 +79,11 @@ splash-preview: build/boreal-boot.rgb
 
 test: build/boreal-boot.rgb
 	@mkdir -p $(TEST_DIR)
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) -fno-pie -no-pie -DBOREAL_PAGING_TEST tests/paging_framebuffer_integration_test.c kernel/arch/x86/paging.c kernel/arch/x86/framebuffer_paging.c -o $(TEST_DIR)/paging_framebuffer_integration_test
+	./$(TEST_DIR)/paging_framebuffer_integration_test
+	./$(TEST_DIR)/paging_framebuffer_integration_test late
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/framebuffer_paging_test.c kernel/arch/x86/framebuffer_paging.c -o $(TEST_DIR)/framebuffer_paging_test
+	./$(TEST_DIR)/framebuffer_paging_test
 	$(HOSTCC) $(CPPFLAGS) -Itests $(HOST_CFLAGS) -DBOREAL_VGA_TEST tests/vga_framebuffer_test.c kernel/drivers/vga.c kernel/graphics/framebuffer_console.c -o $(TEST_DIR)/vga_framebuffer_test
 	./$(TEST_DIR)/vga_framebuffer_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/framebuffer_console_test.c kernel/graphics/framebuffer_console.c -o $(TEST_DIR)/framebuffer_console_test
