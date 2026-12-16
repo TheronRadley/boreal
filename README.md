@@ -15,6 +15,7 @@ interrupt-driven PS/2 shell. It is not a secure or general-purpose OS.
 - [Project layout](#project-layout)
 - [Build, test, and debug](#build-test-and-debug)
 - [Shell and VGA interface](docs/shell.md)
+- [Boot graphics groundwork and limitations](docs/boot-graphics.md)
 - [Storage and persistence](docs/storage.md)
 - [Experimental user programs](docs/programs.md)
 - [Architecture and limitations](#architecture-and-limitations)
@@ -79,6 +80,7 @@ make lint                 # format and static checks for tests/fuzz (see guide)
 python3 tests/qemu_smoke.py
 python3 tests/qemu_smoke.py --disk  # disposable QEMU virtual disk
 python3 tests/qemu_ambiguous.py    # synthetic ambiguous snapshots
+make splash-preview       # host-only PPM mockup; not the OS boot screen
 make run                  # boot in QEMU
 make debug                # separate -g -O0 build; QEMU waits for GDB
 make clean                # remove build/, keep boreal.iso
@@ -120,6 +122,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor expectations.
   is no installer, saved system settings, networking, USB, sound, or graphical
   desktop. The shell's editor and
   filesystem are intentionally minimal. Keyboard support assumes PS/2 set 1.
+- Boot remains VGA text mode; a tested splash rasterizer exists, but graphics
+  mode setup and a safe return to the VGA interface are not implemented.
 - BIOS/legacy VGA and GRUB boot are targeted; UEFI boot and physical hardware
   compatibility are not established. Test in a virtual machine first.
 
