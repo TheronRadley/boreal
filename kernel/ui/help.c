@@ -39,7 +39,8 @@ static const struct entry storage[] = {
     ENTRY("disk compare", "Compare RAM to newest snapshot.", "disk compare", "", "disk compare", "Read-only; does not save files.", ""),
     ENTRY("disk save", "Save all RAM files to disk.", "disk save", "", "disk save", "Requires a formatted Boreal disk.", "Snapshots are experimental."),
     ENTRY("disk load", "Replace RAM with a saved snapshot.", "disk load [discard]", "disk load <0|1> [discard]", "disk load 0", "Unsaved RAM requires discard.", "Load replaces RAM; never merges."),
-    ENTRY("disk format", "Initialize the primary IDE disk.", "disk format erase", "", "disk format erase", "DESTROYS disk and snapshot data!", "Only use a dedicated virtual disk.")
+    ENTRY("disk format", "Initialize the primary IDE disk.", "disk format erase", "", "disk format erase", "DESTROYS disk and snapshot data!", "Only use a dedicated virtual disk."),
+    ENTRY("disk acknowledge", "Allow saving after failed write.", "disk acknowledge risk", "", "disk acknowledge risk", "Verify and review snapshots first.", "Next save may replace a slot.")
 };
 static const struct entry programs[] = {
     ENTRY("run", "Run a built-in user program.", "run <builtin>", "", "run hello", "Others include fault, io and spin.", ""),
@@ -56,8 +57,8 @@ static const struct entry system[] = {
     ENTRY("selftest", "Check memory allocator basics.", "selftest", "", "selftest", "", ""),
     ENTRY("about", "Describe Boreal.", "about", "", "about", "", ""),
     ENTRY("version", "Show the system version.", "version", "", "version", "", ""),
-    ENTRY("reboot", "Restart the machine.", "reboot [discard]", "", "reboot", "Save RAM first; discard loses it.", ""),
-    ENTRY("halt", "Stop the machine.", "halt [discard]", "", "halt", "Save RAM first; discard loses it.", "")
+    ENTRY("reboot", "Restart the machine.", "reboot [discard]", "", "reboot", "Save RAM first; discard loses it.", "Also warns on uncertain disk writes."),
+    ENTRY("halt", "Stop the machine.", "halt [discard]", "", "halt", "Save RAM first; discard loses it.", "Also warns on uncertain disk writes.")
 };
 static const struct entry terminal[] = {
     ENTRY("clear", "Clear the terminal.", "clear", "", "clear", "", ""),

@@ -217,7 +217,7 @@ static void selftest(void)
     kfree(large);
     vga_puts(ok ? "Memory self-test passed.\n" : "Memory self-test failed.\n");
 }
-static void report_slots(const struct disk_report *report)
+static void report_slots(const struct disk_report *report, enum disk_result result)
 {
     for (unsigned int i = 0; i < 2; ++i) {
         vga_puts("Slot "); console_u32(i); vga_puts(": ");
@@ -229,6 +229,7 @@ static void report_slots(const struct disk_report *report)
     }
     if (report->slots[0].state == DISK_SLOT_IO_ERROR || report->slots[1].state == DISK_SLOT_IO_ERROR)
         vga_puts("Newest slot unknown due to read error.\n");
+    else if (result == DISK_AMBIGUOUS) vga_puts("Newest slot unknown: ambiguous generations.\n");
     else if (report->newest < 0) vga_puts("No valid snapshot found.\n");
     else { vga_puts("Newest valid slot: "); console_u32((uint32_t)report->newest); vga_putc('\n'); }
 }
@@ -250,11 +251,15 @@ static void disk_command(const char *args)
     enum disk_result result;
     int selected_slot = -1;
     struct disk_report report;
+    struct disk_load_info load_info;
+    int reported_load = 0;
+    int had_uncertain_write = disk_write_uncertain();
     if (equal(args, "verify")) {
         result = disk_verify(&report);
         if (result == DISK_OK || report.slots[0].state != DISK_SLOT_UNKNOWN) {
-            report_slots(&report);
+            report_slots(&report, result);
             if (result == DISK_IO_ERROR) report_ata_error();
+            if (disk_write_uncertain()) vga_puts("Write outcome uncertain; review slots before retrying a save.\n");
             vga_puts("Read-only check; RAM filesystem was not changed.\n");
             return;
         }
@@ -272,35 +277,59 @@ static void disk_command(const char *args)
     } else if (equal(args, "status")) result = disk_status();
     else if (equal(args, "format erase")) result = disk_format();
     else if (equal(args, "save")) result = disk_save();
-    else if (equal(args, "load")) result = disk_load(0);
-    else if (equal(args, "load discard")) result = disk_load(1);
+    else if (equal(args, "acknowledge risk")) result = disk_acknowledge_write();
+    else if (equal(args, "load") || equal(args, "load discard")) {
+        reported_load = 1; result = disk_load_report(equal(args, "load discard"), &load_info);
+    }
     else if (equal(args, "load 0") || equal(args, "load 0 discard")) {
         selected_slot = 0; result = disk_load_slot(0, equal(args, "load 0 discard"));
     } else if (equal(args, "load 1") || equal(args, "load 1 discard")) {
         selected_slot = 1; result = disk_load_slot(1, equal(args, "load 1 discard"));
     } else {
         vga_puts("disk status | disk verify | disk compare | disk save | disk load [discard]\n"
-                 "disk load <0|1> [discard] | disk format erase (destructive)\n"
+                 "disk load <0|1> [discard] | disk acknowledge risk\n"
+                 "disk format erase (destructive)\n"
                  "WARNING: format destroys data on the primary IDE master.\n"
                  "Use ONLY a dedicated virtual disk; load replaces RAM files.\n");
         return;
     }
-    if (equal(args, "status"))
+    if (equal(args, "status")) {
         vga_puts(fs_has_unsaved_changes() ? "RAM filesystem: unsaved changes.\n" :
                  "RAM filesystem: no changes since boot or last save/load.\n");
+        if (disk_write_uncertain()) vga_puts("Write outcome uncertain; save blocked until review.\n");
+    }
     if (result == DISK_UNSAVED) vga_puts("Unsaved RAM changes: save or add discard to disk load.\n");
     else if (result == DISK_NO_DEVICE) vga_puts("No supported primary IDE disk (or disk too small).\n");
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
     else if (result == DISK_NO_SNAPSHOT) vga_puts(selected_slot >= 0 ?
         "Selected slot invalid or empty.\n" : "No valid saved snapshot found.\n");
+    else if (result == DISK_WRITE_UNCERTAIN)
+        vga_puts("Write outcome uncertain; save blocked. Verify and review snapshots.\n"
+                 "Then use disk acknowledge risk to permit future saves.\n");
+    else if (result == DISK_AMBIGUOUS)
+        vga_puts("Ambiguous snapshot generations; newest cannot be determined.\n"
+                 "No save or automatic load. Preview or explicitly load a slot.\n");
     else if (result == DISK_IO_ERROR) {
         vga_puts("Disk I/O or verification error; previous save may still be available.\n");
         report_ata_error();
+        if (disk_write_uncertain())
+            vga_puts("Write may have completed; verify and review before retrying.\n");
     }
     else if (equal(args, "status")) vga_puts("Boreal disk ready on primary IDE master.\n");
     else if (equal(args, "format erase")) vga_puts("Disk formatted; previous contents destroyed.\n");
     else if (equal(args, "save")) vga_puts("RAM filesystem saved to disk.\n");
-    else vga_puts("Disk snapshot loaded; RAM filesystem replaced.\n");
+    else if (equal(args, "acknowledge risk"))
+        vga_puts(had_uncertain_write ? "Risk acknowledged; future saves may replace a snapshot.\n" :
+                                      "No write risk is pending in this session.\n");
+    else {
+        vga_puts("Disk snapshot loaded; RAM filesystem replaced.\n");
+        if (reported_load) {
+            vga_puts("Loaded slot "); console_u32(load_info.slot);
+            vga_puts(", generation "); console_u32(load_info.generation); vga_puts(".\n");
+            if (load_info.fallback_or_uncertain)
+                vga_puts("Warning: fallback or read error; newest snapshot not confirmed.\n");
+        }
+    }
 }
 static void execute(char *line)
 {
@@ -345,6 +374,11 @@ static void execute(char *line)
         if (fs_has_unsaved_changes() && !equal(args, "discard")) {
             vga_puts("Unsaved RAM changes. Use disk save or ");
             vga_puts(cmd); vga_puts(" discard.\n"); return;
+        }
+        if (disk_write_uncertain() && !equal(args, "discard")) {
+            vga_puts("Uncertain disk write; restart loses the session warning.\n"
+                     "Review storage or use ");
+            vga_puts(cmd); vga_puts(" discard to proceed.\n"); return;
         }
         if (equal(cmd, "reboot")) { vga_puts("Rebooting...\n"); reboot(); }
         vga_puts("System halted.\n"); __asm__ volatile ("cli");

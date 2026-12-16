@@ -36,8 +36,16 @@ snapshot, **P** then **0** or **1** to preview a saved slot, **S** to save,
 **L** to load the latest available snapshot, or **0** / **1** to load an exact
 slot. Previewing validates the selected slot without changing RAM files,
 the unsaved flag, or the disk. Use Up/Down and Enter to browse saved folders
-and files, Backspace to go to a parent, and Escape to return. To compare a
-saved file with RAM, select it and press **C**. The read-only comparison uses
+and files, Backspace to go to a parent, and Escape to return. Press **D** in
+any snapshot directory to see a read-only overview of changes across the whole
+saved filesystem and RAM. It lists saved-only entries, RAM-only entries, edited
+files, and file/directory type conflicts by absolute path. Descendants are
+listed separately; renames appear as a saved-only and a RAM-only path. Use
+Up/Down to select, **C** to compare a selected saved file, and Escape or
+Backspace to return. Long paths show their tail with an ellipsis. The overview
+never changes RAM, the unsaved flag, or disk; it is not a backup.
+
+To compare a saved file with RAM, select it and press **C**. The read-only comparison uses
 the same absolute path in RAM (not the shell's current directory), shows a
 missing path or directory, and displays saved and RAM bytes side by side.
 Red marks differing byte positions; Up/Down scrolls 32 bytes and Escape or
@@ -51,12 +59,22 @@ directory—and confirm with **Y**. An existing name is never overwritten;
 directories cannot be restored this way. Recovery creates a RAM file and marks
 the filesystem unsaved. It does not write to disk; use **S** in the storage
 manager or `disk save` separately to persist it. The snapshot itself is never
-modified. Latest loading can fall back to another valid slot after a read error. Save and load require Y/N confirmation; Escape
-cancels a confirmation or exits the manager. Loading is refused while RAM has
+modified. Latest loading can fall back to another validated slot after a read
+error or failed revalidation; the manager reports the slot and generation
+loaded and warns when the newest could not be confirmed. Save and load require
+Y/N confirmation; Escape
+cancels a confirmation or exits the manager. If both saved generations are
+ambiguous, save and automatic load are refused; preview or explicitly load a
+slot instead. See the [storage guide](storage.md) for limitations and recovery. Loading is refused while RAM has
 unsaved changes. Save first, or return to the shell for the explicit
 `disk load ... discard` commands if you intentionally want to lose changes.
-A save may replace the older snapshot, and a load replaces all RAM files. The
-manager never formats a disk; it only targets the existing primary IDE master and is
+A save may replace the older snapshot, and a load replaces all RAM files. A
+failed write blocks future saves for this session; the manager shows the warning.
+Use **R** and **P** to inspect slots, then **A** and **Y** only if accepting the
+risk that a later save replaces a snapshot. Verification or loading alone does
+not clear the warning. The shell equivalent is `disk acknowledge risk`; see
+[failed-write recovery](storage.md#after-a-failed-write) and its restart limits.
+The manager never formats a disk; it only targets the existing primary IDE master and is
 not a backup. Refresh to see changes made outside the manager.
 
 Use `files`, or select **Browse files** in the dashboard, to open the boxed

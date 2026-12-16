@@ -17,6 +17,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         snapshot[pos] = data[i + 2];
     }
     if (fs_snapshot_valid(snapshot)) {
+        struct fs_diff diff;
+        assert(fs_snapshot_diff(snapshot, &diff) == 0);
+        assert((diff.count == 0) == fs_snapshot_matches(snapshot));
         assert(fs_import(snapshot) == 0);
         fs_export(exported);
         assert(fs_snapshot_valid(exported));

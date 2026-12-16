@@ -551,6 +551,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             stage = "format and save"
             type_line("disk format erase")
             wait_for(lambda: contains("Disk formatted; previous contents destroyed."))
+            type_line("disk acknowledge risk")
+            wait_for(lambda: contains("No write risk is pending in this session."))
             type_line("disk verify")
             wait_for(lambda: contains("Slot 0: invalid or empty"))
             wait_for(lambda: contains("Slot 1: invalid or empty"))
@@ -597,6 +599,14 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("p"); wait_for(lambda: contains("Preview which slot?")); key("0")
             wait_for(lambda: contains("SNAPSHOT BROWSER"))
             wait_for(lambda: contains("READ ONLY"))
+            key("d"); wait_for(lambda: contains("SNAPSHOT CHANGES"))
+            wait_for(lambda: contains("/docs/note")); wait_for(lambda: contains("/docs/revision"))
+            wait_for(lambda: contains("EDIT")); wait_for(lambda: contains("RAM only:"))
+            key("c"); wait_for(lambda: contains("FILE COMPARISON"))
+            wait_for(lambda: contains("updatedx")); wait_for(lambda: contains("ramchange"))
+            key("esc"); wait_for(lambda: contains("SNAPSHOT CHANGES"))
+            key("esc"); wait_for(lambda: contains("SNAPSHOT BROWSER"))
+            assert Path(disk_path).read_bytes() == disk_after_save, "change overview modified disk"
             select_snapshot_entry("docs"); key("ret")
             wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
             select_snapshot_entry("note")
@@ -685,11 +695,16 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             key("s"); wait_for(lambda: contains("Save RAM to disk?")); key("n")
             wait_for(lambda: contains("Save cancelled; nothing was written."))
             assert Path(disk_path).read_bytes() == disk_after_save, "cancelled save modified disk"
+            key("l"); wait_for(lambda: contains("Load available?")); key("y")
+            wait_for(lambda: contains("Loaded slot 1 gen 2: RAM files replaced."))
+            assert Path(disk_path).read_bytes() == disk_after_save, "latest load modified disk"
             key("1"); wait_for(lambda: contains("Load slot 1?")); key("y")
             wait_for(lambda: contains("Snapshot loaded; RAM files replaced."))
             # Recover a single file into /, save it, then verify it after reset.
             key("p"); wait_for(lambda: contains("Preview which slot?")); key("1")
             wait_for(lambda: contains("SNAPSHOT BROWSER"))
+            key("d"); wait_for(lambda: contains("No differences found."))
+            key("esc"); wait_for(lambda: contains("SNAPSHOT BROWSER"))
             select_snapshot_entry("docs"); key("ret")
             wait_for(lambda: screen().splitlines()[3][3:35].strip() == "/docs")
             select_snapshot_entry("note"); key("c")
@@ -728,6 +743,7 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             stage = "restore after reset"
             type_line("disk load")
             wait_for(lambda: contains("Disk snapshot loaded; RAM filesystem replaced."))
+            wait_for(lambda: contains("Loaded slot "))
             type_line("cat /recovered")
             wait_for(lambda: contains_line("updatedx"))
             type_line("cat /docs/note")

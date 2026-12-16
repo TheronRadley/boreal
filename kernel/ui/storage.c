@@ -47,6 +47,8 @@ static const char *result_message(enum disk_result result)
     case DISK_NO_SNAPSHOT: return "No valid snapshot available.";
     case DISK_IO_ERROR: return "Disk I/O or verification error.";
     case DISK_UNSAVED: return "Unsaved RAM: save before loading.";
+    case DISK_AMBIGUOUS: return "Ambiguous generations; preview or load exact slot.";
+    case DISK_WRITE_UNCERTAIN: return "Write outcome uncertain. R verify; A review risk.";
     case DISK_OK: return "Ready.";
     }
     return "Unknown disk error.";
@@ -74,29 +76,49 @@ static void draw(enum disk_result result, const struct disk_report *report, cons
     text(3, 2, " SNAPSHOTS ", 12, VGA_LIGHT_CYAN, VGA_BLACK);
     text(42, 2, " ACTIONS ", 10, VGA_LIGHT_CYAN, VGA_BLACK);
     text(3, 4, "PRIMARY IDE MASTER", 33, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(3, 5, result == DISK_OK ? "Boreal disk ready" : result_message(result), 33,
+    text(3, 5, result == DISK_OK ? "Boreal disk ready" :
+         (result == DISK_AMBIGUOUS ? "Snapshot order ambiguous" : result_message(result)), 33,
          result == DISK_OK ? VGA_WHITE : VGA_LIGHT_RED, VGA_BLACK);
     slot_row(8, 0, &report->slots[0]); slot_row(10, 1, &report->slots[1]);
     text(3, 12, "Newest:", 8, VGA_LIGHT_GREY, VGA_BLACK);
     if (report->newest >= 0) number(12, 12, (uint32_t)report->newest);
-    else text(12, 12, result == DISK_OK ? "No valid snapshot" : "Unknown", 23, VGA_WHITE, VGA_BLACK);
+    else text(12, 12, result == DISK_OK ? "No valid snapshot" :
+              (result == DISK_AMBIGUOUS ? "Ambiguous" : "Unknown"), 23, VGA_WHITE, VGA_BLACK);
     text(3, 15, "RAM FILESYSTEM", 30, VGA_LIGHT_BROWN, VGA_BLACK);
     text(3, 17, fs_has_unsaved_changes() ? "Unsaved changes" : "No changes since boot/save/load", 33,
          fs_has_unsaved_changes() ? VGA_LIGHT_BROWN : VGA_WHITE, VGA_BLACK);
-    text(3, 19, "A clear flag is not a backup.", 33, VGA_DARK_GREY, VGA_BLACK);
+    text(3, 19, disk_write_uncertain() ? "Write outcome uncertain!" : "A clear flag is not a backup.", 33,
+         disk_write_uncertain() ? VGA_LIGHT_RED : VGA_DARK_GREY, VGA_BLACK);
+    if (disk_write_uncertain()) text(3, 20, "R verify, A review risk", 33, VGA_LIGHT_BROWN, VGA_BLACK);
     text(42, 4, "R  Refresh and verify snapshots", 35, VGA_WHITE, VGA_BLACK);
     text(42, 6, "C  Compare RAM with newest", 35, VGA_WHITE, VGA_BLACK);
     text(42, 8, "S  Save RAM to disk", 35, VGA_WHITE, VGA_BLACK);
     text(42, 10, "L  Load newest available", 35, VGA_WHITE, VGA_BLACK);
     text(42, 12, "0 / 1  Load an exact slot", 35, VGA_WHITE, VGA_BLACK);
     text(42, 14, "P  Preview a saved slot", 35, VGA_WHITE, VGA_BLACK);
-    text(42, 16, "Save may replace the older slot.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(42, 17, "Load replaces RAM; may fall back.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(42, 19, "Unsaved RAM cannot be discarded", 35, VGA_LIGHT_GREY, VGA_BLACK);
-    text(42, 20, "here. Formatting is not offered.", 35, VGA_LIGHT_GREY, VGA_BLACK);
+    text(42, 16, "A  Review failed write risk", 35, VGA_WHITE, VGA_BLACK);
+    text(42, 18, "Save may replace the older slot.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(42, 19, "Load replaces RAM; may fall back.", 35, VGA_LIGHT_BROWN, VGA_BLACK);
+    text(42, 20, "No format or discard here.", 35, VGA_LIGHT_GREY, VGA_BLACK);
     text(2, 23, message, 76, warning ? VGA_LIGHT_RED : VGA_LIGHT_BROWN, VGA_BLACK);
     fill(0, 24, VGA_WIDTH, 1, VGA_WHITE, VGA_BLUE);
-    text(2, 24, "R Refresh  C Compare  P Preview  S Save  L Load  0/1 Slot  ESC Return", 76, VGA_WHITE, VGA_BLUE);
+    text(2, 24, "R Verify  C Compare  P Preview  S Save  L Load  0/1 Slot  A Review  ESC", 76, VGA_WHITE, VGA_BLUE);
+}
+/* Format a bounded result without libc; maximum is comfortably under 76 chars. */
+static void loaded_message(char *out, const struct disk_load_info *info)
+{
+    const char *prefix = "Loaded slot ";
+    while (*prefix) *out++ = *prefix++;
+    *out++ = (char)('0' + info->slot);
+    const char *middle = " gen ";
+    while (*middle) *out++ = *middle++;
+    char digits[10]; unsigned int count = 0; uint32_t value = info->generation;
+    do { digits[count++] = (char)('0' + value % 10); value /= 10; } while (value);
+    while (count) *out++ = digits[--count];
+    const char *suffix = info->fallback_or_uncertain ?
+                         ": fallback/read error; newest not confirmed." : ": RAM files replaced.";
+    while (*suffix) *out++ = *suffix++;
+    *out = '\0';
 }
 /* Only an explicit Y authorizes a write or a RAM replacement. */
 static int confirm(void)
@@ -111,6 +133,8 @@ void storage_run(void)
 {
     struct disk_report report;
     struct disk_comparison comparison;
+    struct disk_load_info load_info;
+    char load_message[76];
     enum disk_result result;
     const char *message = "Refresh and compare are read-only. Save/load require confirmation.";
     int warning = 0;
@@ -126,6 +150,15 @@ void storage_run(void)
             result = disk_verify(&report);
             message = result == DISK_OK ? "Refreshed; no files or disk data changed." : result_message(result);
             warning = result != DISK_OK;
+        } else if (key == 'a' || key == 'A') {
+            if (!disk_write_uncertain()) { message = "No write risk is pending in this session."; continue; }
+            result = disk_verify(&report);
+            draw(result, &report, "Review slots above. Allow future saves to replace a slot? Y / N", 1);
+            if (!confirm()) { message = "Risk review cancelled; saves remain blocked."; warning = 1; continue; }
+            enum disk_result reviewed = disk_acknowledge_write();
+            result = disk_verify(&report);
+            message = reviewed == DISK_OK ? "Risk acknowledged; next save may replace a slot." : result_message(reviewed);
+            warning = reviewed != DISK_OK;
         } else if (key == 'c' || key == 'C') {
             enum disk_result check = disk_compare(&comparison);
             if (check == DISK_OK) message = comparison.matches ? "RAM matches the newest snapshot." : "RAM differs from the newest snapshot.";
@@ -155,7 +188,8 @@ void storage_run(void)
             if (!confirm()) { message = "Save cancelled; nothing was written."; continue; }
             enum disk_result save = disk_save();
             result = disk_verify(&report);
-            message = save == DISK_OK ? "Saved RAM to disk." : result_message(save);
+            message = save == DISK_OK ? "Saved RAM to disk." :
+                      (disk_write_uncertain() ? result_message(DISK_WRITE_UNCERTAIN) : result_message(save));
             warning = save != DISK_OK;
         } else if (key == 'l' || key == 'L' || key == '0' || key == '1') {
             if (fs_has_unsaved_changes()) {
@@ -166,10 +200,16 @@ void storage_run(void)
                                                 "Load available? This replaces all RAM files. Y / N";
             draw(result, &report, question, 1);
             if (!confirm()) { message = "Load cancelled; RAM files unchanged."; continue; }
-            enum disk_result load = (key == '0' || key == '1') ? disk_load_slot((unsigned int)(key - '0'), 0) : disk_load(0);
+            int exact = key == '0' || key == '1';
+            enum disk_result load = exact ? disk_load_slot((unsigned int)(key - '0'), 0) :
+                                            disk_load_report(0, &load_info);
             result = disk_verify(&report);
-            message = load == DISK_OK ? "Snapshot loaded; RAM files replaced." : result_message(load);
-            warning = load != DISK_OK;
+            if (load != DISK_OK) { message = result_message(load); warning = 1; }
+            else if (exact) message = "Snapshot loaded; RAM files replaced.";
+            else {
+                loaded_message(load_message, &load_info);
+                message = load_message; warning = load_info.fallback_or_uncertain;
+            }
         }
     }
     vga_restore(&saved_screen);

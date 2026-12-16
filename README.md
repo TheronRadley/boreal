@@ -18,6 +18,7 @@ interrupt-driven PS/2 shell. It is not a secure or general-purpose OS.
 - [Storage and persistence](docs/storage.md)
 - [Experimental user programs](docs/programs.md)
 - [Architecture and limitations](#architecture-and-limitations)
+- [Development phases and status](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
 ## Try on Windows
@@ -77,6 +78,7 @@ make fuzz-smoke           # bounded libFuzzer checks (clang, compiler-rt)
 make lint                 # format and static checks for tests/fuzz (see guide)
 python3 tests/qemu_smoke.py
 python3 tests/qemu_smoke.py --disk  # disposable QEMU virtual disk
+python3 tests/qemu_ambiguous.py    # synthetic ambiguous snapshots
 make run                  # boot in QEMU
 make debug                # separate -g -O0 build; QEMU waits for GDB
 make clean                # remove build/, keep boreal.iso

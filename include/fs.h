@@ -55,6 +55,15 @@ int fs_snapshot_get_path(const uint8_t *data, int node, char *out, size_t capaci
 /* Restore one validated snapshot file to a new RAM path. Never overwrites;
    failures leave the entire live filesystem and its dirty flag unchanged. */
 int fs_restore_snapshot_file(const uint8_t *data, int node, const char *destination);
+/* Per-path differences relative to a validated saved snapshot. Root is excluded.
+   A type conflict appears once; descendants missing on either side are listed
+   separately. Node IDs are valid only until RAM or the snapshot changes. */
+#define FS_DIFF_MAX (2 * (FS_MAX_NODES - 1))
+enum fs_diff_kind { FS_DIFF_SAVED_ONLY, FS_DIFF_RAM_ONLY, FS_DIFF_CHANGED, FS_DIFF_TYPE };
+struct fs_diff_entry { enum fs_diff_kind kind; int saved_node, live_node; };
+struct fs_diff { unsigned int count; struct fs_diff_entry entries[FS_DIFF_MAX]; };
+/* -1 on invalid input; output is untouched on failure. Read-only. */
+int fs_snapshot_diff(const uint8_t *data, struct fs_diff *out);
 /* Logical tree comparison; ignores node allocation order and unused padding. */
 int fs_snapshot_matches(const uint8_t *data);
 int fs_import(const uint8_t *data);

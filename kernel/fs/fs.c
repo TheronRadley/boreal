@@ -341,6 +341,38 @@ int fs_restore_snapshot_file(const uint8_t *data, int node, const char *destinat
     return 0;
 }
 
+int fs_snapshot_diff(const uint8_t *data, struct fs_diff *out)
+{
+    if (!data || !out || !fs_snapshot_valid(data)) return -1;
+    struct fs_diff result = {0};
+    int matched[FS_MAX_NODES] = {0};
+    char saved_path[FS_PATH_MAX];
+    result.count = 0;
+    for (int i = 1; i < FS_MAX_NODES; ++i) {
+        if (!snapshot_node(data, i)) continue;
+        if (fs_snapshot_get_path(data, i, saved_path, sizeof(saved_path)) < 0) return -1;
+        int live = fs_resolve(saved_path);
+        enum fs_diff_kind kind;
+        if (live < 0) kind = FS_DIFF_SAVED_ONLY;
+        else {
+            matched[live] = 1;
+            int saved_dir = fs_snapshot_is_dir(data, i);
+            if (saved_dir != fs_is_dir(live)) kind = FS_DIFF_TYPE;
+            else if (!saved_dir && !equal(fs_snapshot_read(data, i), fs_read(live))) kind = FS_DIFF_CHANGED;
+            else continue;
+        }
+        struct fs_diff_entry *entry = &result.entries[result.count++];
+        entry->kind = kind; entry->saved_node = i; entry->live_node = live;
+    }
+    for (int i = 1; i < FS_MAX_NODES; ++i) {
+        if (!nodes[i].used || matched[i]) continue;
+        struct fs_diff_entry *entry = &result.entries[result.count++];
+        entry->kind = FS_DIFF_RAM_ONLY; entry->saved_node = -1; entry->live_node = i;
+    }
+    *out = result;
+    return 0;
+}
+
 int fs_snapshot_matches(const uint8_t *data)
 {
     if (!data || !fs_snapshot_valid(data)) return 0;

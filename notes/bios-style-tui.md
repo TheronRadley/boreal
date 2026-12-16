@@ -44,7 +44,7 @@ For new screens, check:
 | Dashboard | Type `dashboard` | Shows actions in columns, details for the selected action, and system information. |
 | Command reference | Type `help` | Groups commands by category and shows syntax, examples, and safety notes. |
 | System monitor | Type `sysmon` | Shows memory, uptime, RAM-file usage, and a scrollable kernel log. |
-| Storage manager | Type `storage` | Shows snapshot status, previews, side-by-side file comparisons, and confirmed recovery or save/load actions. |
+| Storage manager | Type `storage` | Shows snapshot status, previews, a path-by-path change overview, and confirmed recovery or save/load actions. |
 | File manager | Type `files` | Browses and manages RAM files in boxed panels. |
 | Text editor | Type `vedit <file>` | Opens a full-screen, keyboard-driven editor. |
 

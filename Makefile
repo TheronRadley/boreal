@@ -75,6 +75,10 @@ test:
 	./$(TEST_DIR)/snapshot_browser_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/snapshot_compare_test.c kernel/ui/snapshot_browser.c kernel/fs/fs.c -o $(TEST_DIR)/snapshot_compare_test
 	./$(TEST_DIR)/snapshot_compare_test
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/fs_diff_test.c kernel/fs/fs.c -o $(TEST_DIR)/fs_diff_test
+	./$(TEST_DIR)/fs_diff_test
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/snapshot_diff_ui_test.c kernel/ui/snapshot_browser.c kernel/fs/fs.c -o $(TEST_DIR)/snapshot_diff_ui_test
+	./$(TEST_DIR)/snapshot_diff_ui_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/log_test.c kernel/core/log.c -o $(TEST_DIR)/log_test
 	./$(TEST_DIR)/log_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/sysmon_test.c kernel/ui/sysmon.c kernel/core/log.c -o $(TEST_DIR)/sysmon_test
@@ -93,6 +97,8 @@ test:
 	./$(TEST_DIR)/browser_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/disk_test.c kernel/fs/disk.c kernel/fs/fs.c -o $(TEST_DIR)/disk_test
 	./$(TEST_DIR)/disk_test
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/disk_order_test.c kernel/fs/disk.c kernel/fs/fs.c -o $(TEST_DIR)/disk_order_test
+	./$(TEST_DIR)/disk_order_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/elf_test.c kernel/program/elf.c -o $(TEST_DIR)/elf_test
 	./$(TEST_DIR)/elf_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/edit_buffer_test.c kernel/ui/edit_buffer.c -o $(TEST_DIR)/edit_buffer_test

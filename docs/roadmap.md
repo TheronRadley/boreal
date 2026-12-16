@@ -1,0 +1,57 @@
+# Development phases and status
+
+This is a working plan based on the current code, not a claim that Boreal is
+production-ready. The repository previously had no written phase acceptance
+criteria; these milestones make progress and remaining work visible and can be
+refined as the project develops. A completed prototype milestone does not mean
+all future features or hardware support in that area are complete.
+
+## Phase 1 — boot and interactive kernel prototype
+
+**Status: baseline milestone complete.** GRUB/Multiboot boot, interrupts,
+paging, physical memory management, a PS/2 shell and keyboard-driven VGA
+interface are implemented. The CI boot smoke test exercises the real QEMU boot
+and interaction path. This does not establish compatibility with real hardware,
+UEFI, or a hardened security boundary.
+
+## Phase 2 — files and storage foundations
+
+**Status: in progress.** The following bounded prototype milestones are done:
+
+- [x] RAM files and directories, file manager and text editor.
+- [x] Explicit two-slot snapshot save/load on a dedicated legacy IDE virtual
+  disk, with validation and unsaved-RAM safeguards.
+- [x] Read-only snapshot verification, browsing, path and file comparisons,
+  and confirmed single-file recovery.
+- [x] Host, fault-injection, sanitizer, fuzz-smoke and QEMU coverage for the
+  implemented flows, including reported fallback on latest-snapshot load.
+- [x] Refuse automatic operations when valid snapshot generations are equal
+  or exactly half the sequence range apart; allow explicit slot recovery.
+- [x] Block in-session save retries after uncertain writes; provide explicit
+  review and acknowledgement, with fault tests and documented reboot limits.
+
+Remaining before considering this phase complete:
+
+- [ ] Review generation-age assumptions and recovery across restart or device
+  changes; the current uncertain-write guard is session-only.
+- [ ] Broaden fault-injection and interrupted-write coverage and investigate
+  the previously intermittent QEMU IDE format I/O error (cause not established).
+- [ ] Define the supported virtual-device contract and known durability limits;
+  review the storage workflow against it without claiming power-loss guarantees.
+
+Until then, persistence remains experimental and is **not a backup**. Use
+only a dedicated disposable virtual disk; see [storage](storage.md).
+
+## Phase 3 — applications and process foundations
+
+**Status: started, not complete.** Ring-3 programs, a limited ELF32 loader,
+a small syscall ABI and two foreground preempted tasks are prototypes. Extend
+and test process lifecycle, address spaces, executable loading and application
+interfaces before claiming general process or application support. Background
+jobs and a hardened security boundary are not implemented.
+
+## Later phases
+
+Networking, a graphical desktop, installation and broader hardware support are
+future work, not completed features. They should build on tested storage and
+application foundations rather than bypassing their known limitations.

@@ -18,6 +18,7 @@ There is no undo and no protection from choosing the wrong disk.
 disk status             # inspect disk and RAM change status; never writes
 disk verify             # read-only validation of both snapshot slots
 disk compare            # compare RAM files with newest valid snapshot
+disk acknowledge risk   # after a failed write: allow a future save (see below)
 disk load 0             # explicitly load valid slot 0 into RAM
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
@@ -26,7 +27,16 @@ disk save               # explicitly save the entire RAM filesystem
 ```
 
 After a restart the filesystem begins empty; run `disk load` to replace the RAM
-filesystem with the last valid saved snapshot. Boreal tracks RAM filesystem
+filesystem with the latest available valid saved snapshot. The shell reports
+the slot and generation actually loaded and warns if a read error or fallback
+means the newest snapshot was not confirmed. The storage manager reports the
+same information for **L**. During selection, candidates are revalidated and
+must retain their generation and payload checksum before import. If the
+preferred candidate changes or cannot be read, an already validated alternate
+may be used with a warning. If no candidate passes revalidation, RAM remains
+unchanged even when `discard` was specified. Checksums detect accidental
+corruption; they are not cryptographic protection against malicious changes.
+Boreal tracks RAM filesystem
 changes and refuses `disk load` when they are unsaved. Use `disk save` first,
 or explicitly run `disk load discard` to replace and lose those changes.
 `disk status` and the dashboard show the change flag. The flag is conservative:
@@ -38,18 +48,65 @@ use `disk save` first or explicitly run `reboot discard` / `halt discard` to
 lose them. A VM reset, power loss, or host shutdown bypasses these protections.
 Unformatted disks are never written by `disk save`.
 
+### After a failed write
+
+If a save or format begins writing and then fails, the device may have changed
+some or all of the disk even when it reported an error. In particular, a failed
+final save write or flush can leave a valid **new** snapshot. An immediate retry
+could then replace the other snapshot. Boreal marks RAM unsaved and blocks
+further saves in this session, including after a successful verify or load.
+`disk status` and the storage manager show the warning. Failures before any
+write attempt do not set this guard.
+
+1. Run `disk verify` or open `storage` and press **R**. Inspect both slots,
+   including their generations; **P** previews one slot without loading it.
+   Recover any important data elsewhere before accepting further risk. Verification
+   can read successfully even when the device is unreliable; it is not repair.
+2. To intentionally allow future saves, run `disk acknowledge risk` or press
+   **A**, review the displayed slots and confirm **Y** in the storage manager.
+   A fresh verification must succeed with no read error or ambiguous order.
+   Acknowledgement writes nothing, does not change RAM or its unsaved flag, and
+   does not itself save. A later save may replace a slot and lose its contents.
+3. If the disk is unformatted or cannot be verified, acknowledgement cannot
+   unblock saving. `disk format erase` is an explicit destructive alternative:
+   it can destroy all snapshots and disk metadata. A reported-success format
+   clears the guard; a format that starts writing and fails sets or retains it.
+
+The guard exists **only in RAM for this boot session**. A restart, reset, power
+loss or device replacement loses it; inspect the disk again before saving.
+`reboot` and `halt` refuse while the warning is pending unless explicitly given
+`discard`, but a VM reset or host shutdown bypasses this. Neither acknowledgement
+nor successful formatting guarantees durability, and device errors or changes
+may occur after verification.
+
+For a path-by-path view before loading anything, open `storage`, press **P**
+and choose a validated slot, then press **D** in the snapshot browser. This
+read-only overview compares the entire saved tree to RAM. See the [shell and
+VGA guide](shell.md) for the labels and controls. It is not a backup.
+
 The disk format has two checksummed snapshot slots so an interrupted save can
 leave the previous valid snapshot available. On save, Boreal reads back the
 invalidated slot header, byte-checks the flushed payload before committing it,
 and validates the published snapshot again before clearing the unsaved flag.
 A failed verification reports an I/O error and leaves RAM marked unsaved; the
 disk may still contain a valid new snapshot if the failure occurred after the
-commit. Read-back depends on the device reporting data and flushes honestly and
+commit. The session guard described above prevents silent immediate retries.
+Read-back depends on the device reporting data and flushes honestly and
 does not guarantee survival of power loss or hardware failure. `disk verify` reads and validates
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be
 read, the newest slot cannot be determined. This check is not a backup and does
-not repair data or guarantee future disk reliability. `disk compare` validates
+not repair data or guarantee future disk reliability. If both slots validate
+but have equal generations or generations exactly 2^31 apart, their order is
+ambiguous. `disk verify` reports this; `disk compare`, `disk save`, and automatic
+`disk load` refuse to choose a slot and do not change RAM or disk. Inspect each
+slot with **P** in the storage manager, recover individual files, or deliberately
+use `disk load 0` / `disk load 1` (subject to the usual unsaved-RAM guard).
+Selecting or loading a slot does not resolve the ambiguity or enable saving.
+Preserve anything important elsewhere before considering destructive reformatting
+of the dedicated disk. Normal wraparound is supported, but sequence arithmetic
+assumes the actual generation age gap is less than 2^31; arbitrary corruption
+or a device that lies can defeat that assumption. `disk compare` validates
 both slots, then compares the newest valid snapshot's directory tree, names and
 file contents with RAM. It does not write, load, or change the RAM change flag;
 node allocation order and the current directory do not affect the comparison.
