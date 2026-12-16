@@ -4,16 +4,17 @@
 #include <stdint.h>
 /* All operations target only the legacy primary IDE master. Formatting is
    destructive. Saving/loading uses explicit user commands, never boot-time. */
-enum disk_result { DISK_OK, DISK_NO_DEVICE, DISK_UNFORMATTED, DISK_NO_SNAPSHOT, DISK_IO_ERROR, DISK_UNSAVED };
+enum disk_result { DISK_OK, DISK_NO_DEVICE, DISK_UNFORMATTED, DISK_NO_SNAPSHOT, DISK_IO_ERROR, DISK_UNSAVED, DISK_AMBIGUOUS };
 enum disk_slot_state { DISK_SLOT_UNKNOWN, DISK_SLOT_INVALID, DISK_SLOT_VALID, DISK_SLOT_IO_ERROR };
 struct disk_slot_info { enum disk_slot_state state; uint32_t generation; };
 struct disk_report {
     struct disk_slot_info slots[2];
-    /* -1 if no valid slot or if a read error makes ordering uncertain. */
+    /* -1 if no valid slot, a read error, or ambiguous generation ordering. */
     int newest;
 };
 enum disk_result disk_status(void);
-/* Read-only: validates both slot payloads. It does not load or repair them. */
+/* Read-only: validates both slot payloads. It does not load or repair them.
+   DISK_AMBIGUOUS means both are valid but neither can be ordered safely. */
 enum disk_result disk_verify(struct disk_report *report);
 struct disk_comparison { unsigned int slot; uint32_t generation; int matches; };
 /* Compare logical RAM files with the newest validated snapshot; no writes,

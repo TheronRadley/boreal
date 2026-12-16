@@ -81,8 +81,14 @@ static int read_slot(unsigned int slot, uint32_t *generation)
     *generation = seq;
     return 1;
 }
-/* Sequence arithmetic is valid while the two generations differ by < 2^31. */
-static int newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
+/* Wrap-aware serial arithmetic assumes the actual age gap is below 2^31.
+   Equal or exactly half-range generations have no unambiguous ordering. */
+static int newest_of_two(uint32_t a, uint32_t b)
+{
+    uint32_t distance = b - a;
+    if (distance == 0 || distance == 0x80000000u) return -1;
+    return distance < 0x80000000u ? 1 : 0;
+}
 
 enum disk_result disk_verify(struct disk_report *report)
 {
@@ -105,9 +111,9 @@ enum disk_result disk_verify(struct disk_report *report)
     if (error) return DISK_IO_ERROR;
     int a = report->slots[0].state == DISK_SLOT_VALID;
     int b = report->slots[1].state == DISK_SLOT_VALID;
-    report->newest = a && b ? (newer(report->slots[1].generation, report->slots[0].generation) ? 1 : 0)
+    report->newest = a && b ? newest_of_two(report->slots[0].generation, report->slots[1].generation)
                             : (a ? 0 : (b ? 1 : -1));
-    return DISK_OK;
+    return a && b && report->newest < 0 ? DISK_AMBIGUOUS : DISK_OK;
 }
 
 enum disk_result disk_compare(struct disk_comparison *comparison)
@@ -149,7 +155,8 @@ enum disk_result disk_save(void)
     uint32_t a = 0, b = 0;
     int va = read_slot(0, &a), vb = read_slot(1, &b);
     if (va < 0 || vb < 0) return DISK_IO_ERROR;
-    int active = va && vb ? (newer(b, a) ? 1 : 0) : (va ? 0 : (vb ? 1 : -1));
+    int active = va && vb ? newest_of_two(a, b) : (va ? 0 : (vb ? 1 : -1));
+    if (va && vb && active < 0) return DISK_AMBIGUOUS;
     unsigned int target = active == 0 ? 1u : 0u;
     uint32_t generation = active < 0 ? 1u : (active ? b : a) + 1u;
     /* Export before touching disk, and never overwrite the only validated slot.
@@ -202,9 +209,10 @@ enum disk_result disk_load_report(int discard_changes, struct disk_load_info *in
         valid[slot] = read_slot(slot, &generation[slot]);
         if (valid[slot] == 1) digest[slot] = checksum(snapshot, FS_SNAPSHOT_SIZE);
     }
-    int preferred = valid[0] == 1 && valid[1] == 1 ?
-                    (newer(generation[1], generation[0]) ? 1 : 0) :
+    int both = valid[0] == 1 && valid[1] == 1;
+    int preferred = both ? newest_of_two(generation[0], generation[1]) :
                     (valid[0] == 1 ? 0 : (valid[1] == 1 ? 1 : -1));
+    if (both && preferred < 0) return DISK_AMBIGUOUS;
     if (preferred < 0) return valid[0] < 0 || valid[1] < 0 ? DISK_IO_ERROR : DISK_NO_SNAPSHOT;
     /* Revalidate the candidate before import. Never silently load a different
        generation or payload than the one used for the selection. The checksum

@@ -97,6 +97,8 @@ test:
 	./$(TEST_DIR)/browser_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/disk_test.c kernel/fs/disk.c kernel/fs/fs.c -o $(TEST_DIR)/disk_test
 	./$(TEST_DIR)/disk_test
+	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/disk_order_test.c kernel/fs/disk.c kernel/fs/fs.c -o $(TEST_DIR)/disk_order_test
+	./$(TEST_DIR)/disk_order_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/elf_test.c kernel/program/elf.c -o $(TEST_DIR)/elf_test
 	./$(TEST_DIR)/elf_test
 	$(HOSTCC) $(CPPFLAGS) $(HOST_CFLAGS) tests/edit_buffer_test.c kernel/ui/edit_buffer.c -o $(TEST_DIR)/edit_buffer_test

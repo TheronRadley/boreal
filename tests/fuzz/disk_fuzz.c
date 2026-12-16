@@ -36,6 +36,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     fs_init();
     assert(fs_touch("/note") > 0 && fs_write("/note", "seed") == 0);
     assert(disk_format() == DISK_OK && disk_save() == DISK_OK);
+    assert(fs_write("/note", "second") == 0 && disk_save() == DISK_OK);
     for (size_t i = 0; i + 2 < size; i += 3) {
         size_t pos = ((size_t)data[i] | ((size_t)data[i + 1] << 8)) % sizeof(image);
         image[pos] = data[i + 2];
@@ -44,7 +45,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     struct disk_report report;
     struct disk_comparison comparison;
     uint32_t generation;
-    (void)disk_verify(&report);
+    enum disk_result status = disk_verify(&report);
+    if (status == DISK_AMBIGUOUS) {
+        assert(report.newest == -1);
+        assert(report.slots[0].state == DISK_SLOT_VALID &&
+               report.slots[1].state == DISK_SLOT_VALID);
+        assert(disk_save() == DISK_AMBIGUOUS);
+        struct disk_load_info info;
+        assert(disk_load_report(1, &info) == DISK_AMBIGUOUS);
+    }
     (void)disk_compare(&comparison);
     (void)disk_read_snapshot(0, output, sizeof(output), &generation);
     (void)disk_read_snapshot(1, output, sizeof(output), &generation);

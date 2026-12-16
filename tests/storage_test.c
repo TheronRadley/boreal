@@ -38,7 +38,7 @@ enum disk_result disk_verify(struct disk_report *report)
     ++verifies;
     report->newest = device == DISK_OK ? 1 : -1;
     for (int i = 0; i < 2; ++i) {
-        report->slots[i].state = device == DISK_OK ? DISK_SLOT_VALID : DISK_SLOT_UNKNOWN;
+        report->slots[i].state = (device == DISK_OK || device == DISK_AMBIGUOUS) ? DISK_SLOT_VALID : DISK_SLOT_UNKNOWN;
         report->slots[i].generation = (uint32_t)i + 12;
     }
     if (device == DISK_IO_ERROR) {
@@ -57,19 +57,20 @@ enum disk_result disk_compare(struct disk_comparison *comparison)
 enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capacity, uint32_t *generation)
 {
     assert(slot < 2 && capacity == FS_SNAPSHOT_SIZE);
-    if (device != DISK_OK) return device;
+    if (device != DISK_OK && device != DISK_AMBIGUOUS) return device;
     out[0] = 42; *generation = 12 + slot; return DISK_OK;
 }
+static int preview_dirty = 1;
 int snapshot_browser_run(const uint8_t *data, unsigned int slot, uint32_t generation)
 {
-    assert(data[0] == 42 && slot == 0 && generation == 12 && dirty);
+    assert(data[0] == 42 && slot == 0 && generation == 12 && dirty == preview_dirty);
     ++previews; return previews == 2 ? 1 : 0;
 }
 enum disk_result disk_save(void)
 {
     ++saves;
     if (save_result == DISK_OK) dirty = 0;
-    else dirty = 1;
+    else if (save_result != DISK_AMBIGUOUS) dirty = 1;
     return save_result;
 }
 static int load_fallback;
@@ -77,6 +78,7 @@ enum disk_result disk_load_report(int discard, struct disk_load_info *info)
 {
     assert(discard == 0 && !dirty && info);
     ++latest_loads;
+    if (device == DISK_AMBIGUOUS) return device;
     info->slot = 1; info->generation = 13; info->fallback_or_uncertain = load_fallback;
     return DISK_OK;
 }
@@ -159,8 +161,22 @@ int main(void)
         {KEY_ESCAPE, "Disk I/O or verification error.", 2, 4, 1}
     };
     device = DISK_IO_ERROR; run(read_error);
-    assert(captures == 5 && restores == 5 && hides == 7 && shows == 5 && previews == 2);
-    assert(verifies >= 9 && comparisons == 3);
+    const struct step ambiguous[] = {
+        {'c', "Snapshot order ambiguous", 2, 4, 0},
+        {'p', "Ambiguous generations; preview or load exact slot.", 2, 4, 0},
+        {'0', "Preview which slot?", 2, 4, 0},
+        {'s', "Preview closed; RAM and disk unchanged.", 2, 4, 0},
+        {'y', "Save RAM to disk?", 2, 4, 0},
+        {'l', "Ambiguous generations; preview or load exact slot.", 3, 4, 0},
+        {'y', "Load available?", 3, 4, 0},
+        {'0', "Ambiguous generations; preview or load exact slot.", 3, 5, 0},
+        {'y', "Load slot 0?", 3, 5, 0},
+        {KEY_ESCAPE, "Snapshot loaded; RAM files replaced.", 3, 6, 0}
+    };
+    device = DISK_AMBIGUOUS; save_result = DISK_AMBIGUOUS; dirty = 0; preview_dirty = 0;
+    run(ambiguous);
+    assert(captures == 6 && restores == 6 && hides == 9 && shows == 6 && previews == 3);
+    assert(verifies >= 12 && comparisons == 4);
     puts("VGA storage manager safety and interaction tests passed");
     return 0;
 }

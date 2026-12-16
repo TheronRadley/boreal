@@ -47,6 +47,7 @@ static const char *result_message(enum disk_result result)
     case DISK_NO_SNAPSHOT: return "No valid snapshot available.";
     case DISK_IO_ERROR: return "Disk I/O or verification error.";
     case DISK_UNSAVED: return "Unsaved RAM: save before loading.";
+    case DISK_AMBIGUOUS: return "Ambiguous generations; preview or load exact slot.";
     case DISK_OK: return "Ready.";
     }
     return "Unknown disk error.";
@@ -74,12 +75,14 @@ static void draw(enum disk_result result, const struct disk_report *report, cons
     text(3, 2, " SNAPSHOTS ", 12, VGA_LIGHT_CYAN, VGA_BLACK);
     text(42, 2, " ACTIONS ", 10, VGA_LIGHT_CYAN, VGA_BLACK);
     text(3, 4, "PRIMARY IDE MASTER", 33, VGA_LIGHT_BROWN, VGA_BLACK);
-    text(3, 5, result == DISK_OK ? "Boreal disk ready" : result_message(result), 33,
+    text(3, 5, result == DISK_OK ? "Boreal disk ready" :
+         (result == DISK_AMBIGUOUS ? "Snapshot order ambiguous" : result_message(result)), 33,
          result == DISK_OK ? VGA_WHITE : VGA_LIGHT_RED, VGA_BLACK);
     slot_row(8, 0, &report->slots[0]); slot_row(10, 1, &report->slots[1]);
     text(3, 12, "Newest:", 8, VGA_LIGHT_GREY, VGA_BLACK);
     if (report->newest >= 0) number(12, 12, (uint32_t)report->newest);
-    else text(12, 12, result == DISK_OK ? "No valid snapshot" : "Unknown", 23, VGA_WHITE, VGA_BLACK);
+    else text(12, 12, result == DISK_OK ? "No valid snapshot" :
+              (result == DISK_AMBIGUOUS ? "Ambiguous" : "Unknown"), 23, VGA_WHITE, VGA_BLACK);
     text(3, 15, "RAM FILESYSTEM", 30, VGA_LIGHT_BROWN, VGA_BLACK);
     text(3, 17, fs_has_unsaved_changes() ? "Unsaved changes" : "No changes since boot/save/load", 33,
          fs_has_unsaved_changes() ? VGA_LIGHT_BROWN : VGA_WHITE, VGA_BLACK);

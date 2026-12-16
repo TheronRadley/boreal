@@ -217,7 +217,7 @@ static void selftest(void)
     kfree(large);
     vga_puts(ok ? "Memory self-test passed.\n" : "Memory self-test failed.\n");
 }
-static void report_slots(const struct disk_report *report)
+static void report_slots(const struct disk_report *report, enum disk_result result)
 {
     for (unsigned int i = 0; i < 2; ++i) {
         vga_puts("Slot "); console_u32(i); vga_puts(": ");
@@ -229,6 +229,7 @@ static void report_slots(const struct disk_report *report)
     }
     if (report->slots[0].state == DISK_SLOT_IO_ERROR || report->slots[1].state == DISK_SLOT_IO_ERROR)
         vga_puts("Newest slot unknown due to read error.\n");
+    else if (result == DISK_AMBIGUOUS) vga_puts("Newest slot unknown: ambiguous generations.\n");
     else if (report->newest < 0) vga_puts("No valid snapshot found.\n");
     else { vga_puts("Newest valid slot: "); console_u32((uint32_t)report->newest); vga_putc('\n'); }
 }
@@ -255,7 +256,7 @@ static void disk_command(const char *args)
     if (equal(args, "verify")) {
         result = disk_verify(&report);
         if (result == DISK_OK || report.slots[0].state != DISK_SLOT_UNKNOWN) {
-            report_slots(&report);
+            report_slots(&report, result);
             if (result == DISK_IO_ERROR) report_ata_error();
             vga_puts("Read-only check; RAM filesystem was not changed.\n");
             return;
@@ -296,6 +297,9 @@ static void disk_command(const char *args)
     else if (result == DISK_UNFORMATTED) vga_puts("Disk is not formatted for Boreal; no data written.\n");
     else if (result == DISK_NO_SNAPSHOT) vga_puts(selected_slot >= 0 ?
         "Selected slot invalid or empty.\n" : "No valid saved snapshot found.\n");
+    else if (result == DISK_AMBIGUOUS)
+        vga_puts("Ambiguous snapshot generations; newest cannot be determined.\n"
+                 "No save or automatic load. Preview or explicitly load a slot.\n");
     else if (result == DISK_IO_ERROR) {
         vga_puts("Disk I/O or verification error; previous save may still be available.\n");
         report_ata_error();

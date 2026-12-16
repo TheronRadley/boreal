@@ -63,7 +63,17 @@ does not guarantee survival of power loss or hardware failure. `disk verify` rea
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be
 read, the newest slot cannot be determined. This check is not a backup and does
-not repair data or guarantee future disk reliability. `disk compare` validates
+not repair data or guarantee future disk reliability. If both slots validate
+but have equal generations or generations exactly 2^31 apart, their order is
+ambiguous. `disk verify` reports this; `disk compare`, `disk save`, and automatic
+`disk load` refuse to choose a slot and do not change RAM or disk. Inspect each
+slot with **P** in the storage manager, recover individual files, or deliberately
+use `disk load 0` / `disk load 1` (subject to the usual unsaved-RAM guard).
+Selecting or loading a slot does not resolve the ambiguity or enable saving.
+Preserve anything important elsewhere before considering destructive reformatting
+of the dedicated disk. Normal wraparound is supported, but sequence arithmetic
+assumes the actual generation age gap is less than 2^31; arbitrary corruption
+or a device that lies can defeat that assumption. `disk compare` validates
 both slots, then compares the newest valid snapshot's directory tree, names and
 file contents with RAM. It does not write, load, or change the RAM change flag;
 node allocation order and the current directory do not affect the comparison.

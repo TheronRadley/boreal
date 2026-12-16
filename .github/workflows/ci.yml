@@ -49,6 +49,7 @@ jobs:
           mkdir -p build/qemu-logs
           python3 -u tests/qemu_smoke.py 2>&1 | tee build/qemu-logs/smoke-no-disk.log
           python3 -u tests/qemu_smoke.py --disk 2>&1 | tee build/qemu-logs/smoke-disk.log
+          python3 -u tests/qemu_ambiguous.py 2>&1 | tee build/qemu-logs/ambiguous.log
       - name: Upload diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

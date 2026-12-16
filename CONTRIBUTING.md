@@ -32,6 +32,7 @@ make test
 make run
 python3 tests/qemu_smoke.py
 python3 tests/qemu_smoke.py --disk
+python3 tests/qemu_ambiguous.py
 make test-sanitize
 ```
 

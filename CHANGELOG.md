@@ -5,6 +5,8 @@ use the form `vMAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Refuse automatic snapshot selection or saves when generation order is ambiguous.
+
 - Report the actual snapshot loaded and warn when fallback makes newest uncertain;
   revalidate the chosen generation and payload before replacing RAM.
 

@@ -63,7 +63,9 @@ modified. Latest loading can fall back to another validated slot after a read
 error or failed revalidation; the manager reports the slot and generation
 loaded and warns when the newest could not be confirmed. Save and load require
 Y/N confirmation; Escape
-cancels a confirmation or exits the manager. Loading is refused while RAM has
+cancels a confirmation or exits the manager. If both saved generations are
+ambiguous, save and automatic load are refused; preview or explicitly load a
+slot instead. See the [storage guide](storage.md) for limitations and recovery. Loading is refused while RAM has
 unsaved changes. Save first, or return to the shell for the explicit
 `disk load ... discard` commands if you intentionally want to lose changes.
 A save may replace the older snapshot, and a load replaces all RAM files. The
