@@ -11,6 +11,14 @@
 static uint16_t cells[VGA_WIDTH * VGA_HEIGHT], original[VGA_WIDTH * VGA_HEIGHT];
 static int captures, restores, hides, shows, dirty, saves, latest_loads, slot_loads[2], verifies, comparisons, previews;
 static enum disk_result device = DISK_OK, save_result = DISK_OK;
+static int uncertain, acknowledgements;
+int disk_write_uncertain(void) { return uncertain; }
+enum disk_result disk_acknowledge_write(void)
+{
+    ++acknowledgements;
+    if (device != DISK_OK) return device;
+    uncertain = 0; return DISK_OK;
+}
 struct step { char key; const char *visible; int saves, loads, dirty; };
 static const struct step *script;
 static unsigned int pos;
@@ -69,8 +77,9 @@ int snapshot_browser_run(const uint8_t *data, unsigned int slot, uint32_t genera
 enum disk_result disk_save(void)
 {
     ++saves;
+    if (uncertain) return DISK_WRITE_UNCERTAIN;
     if (save_result == DISK_OK) dirty = 0;
-    else if (save_result != DISK_AMBIGUOUS) dirty = 1;
+    else if (save_result != DISK_AMBIGUOUS) { dirty = 1; uncertain = 1; }
     return save_result;
 }
 static int load_fallback;
@@ -152,7 +161,7 @@ int main(void)
     const struct step failed_save[] = {
         {'s', "No changes since boot/save/load", 1, 4, 0},
         {'y', "Save RAM to disk?", 1, 4, 0},
-        {'l', "Disk I/O or verification error.", 2, 4, 1},
+        {'l', "Write outcome uncertain. R verify; A review risk.", 2, 4, 1},
         {KEY_ESCAPE, "Unsaved RAM: save before loading", 2, 4, 1}
     };
     save_result = DISK_IO_ERROR; run(failed_save);
@@ -161,6 +170,22 @@ int main(void)
         {KEY_ESCAPE, "Disk I/O or verification error.", 2, 4, 1}
     };
     device = DISK_IO_ERROR; run(read_error);
+    const struct step review[] = {
+        {'a', "Write outcome uncertain!", 2, 4, 1},
+        {'n', "Allow future saves to replace a slot?", 2, 4, 1},
+        {'a', "Risk review cancelled; saves remain blocked.", 2, 4, 1},
+        {'y', "Allow future saves to replace a slot?", 2, 4, 1},
+        {'a', "Disk I/O or verification error.", 2, 4, 1},
+        {'y', "Allow future saves to replace a slot?", 2, 4, 1},
+        {KEY_ESCAPE, "Disk I/O or verification error.", 2, 4, 1}
+    };
+    run(review); assert(uncertain && acknowledgements == 2);
+    const struct step reviewed[] = {
+        {'a', "Write outcome uncertain!", 2, 4, 1},
+        {'y', "Allow future saves to replace a slot?", 2, 4, 1},
+        {KEY_ESCAPE, "Risk acknowledged; next save may replace a slot.", 2, 4, 1}
+    };
+    device = DISK_OK; run(reviewed); assert(!uncertain && acknowledgements == 3);
     const struct step ambiguous[] = {
         {'c', "Snapshot order ambiguous", 2, 4, 0},
         {'p', "Ambiguous generations; preview or load exact slot.", 2, 4, 0},
@@ -175,7 +200,7 @@ int main(void)
     };
     device = DISK_AMBIGUOUS; save_result = DISK_AMBIGUOUS; dirty = 0; preview_dirty = 0;
     run(ambiguous);
-    assert(captures == 6 && restores == 6 && hides == 9 && shows == 6 && previews == 3);
+    assert(captures == 8 && restores == 8 && hides == 11 && shows == 8 && previews == 3);
     assert(verifies >= 12 && comparisons == 4);
     puts("VGA storage manager safety and interaction tests passed");
     return 0;

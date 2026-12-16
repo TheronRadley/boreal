@@ -5,6 +5,9 @@ use the form `vMAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Guard against in-session save retries after uncertain writes; add explicit
+  snapshot review and risk acknowledgement in the shell and VGA manager.
+
 - Refuse automatic snapshot selection or saves when generation order is ambiguous.
 
 - Report the actual snapshot loaded and warn when fallback makes newest uncertain;

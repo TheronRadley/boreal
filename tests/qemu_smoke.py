@@ -551,6 +551,8 @@ with tempfile.TemporaryDirectory(prefix="boreal-test-") as tmp:
             stage = "format and save"
             type_line("disk format erase")
             wait_for(lambda: contains("Disk formatted; previous contents destroyed."))
+            type_line("disk acknowledge risk")
+            wait_for(lambda: contains("No write risk is pending in this session."))
             type_line("disk verify")
             wait_for(lambda: contains("Slot 0: invalid or empty"))
             wait_for(lambda: contains("Slot 1: invalid or empty"))

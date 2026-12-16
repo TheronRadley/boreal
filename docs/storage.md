@@ -18,6 +18,7 @@ There is no undo and no protection from choosing the wrong disk.
 disk status             # inspect disk and RAM change status; never writes
 disk verify             # read-only validation of both snapshot slots
 disk compare            # compare RAM files with newest valid snapshot
+disk acknowledge risk   # after a failed write: allow a future save (see below)
 disk load 0             # explicitly load valid slot 0 into RAM
 disk format erase       # DESTRUCTIVE: initialize the dedicated virtual disk
 mkdir notes
@@ -47,6 +48,37 @@ use `disk save` first or explicitly run `reboot discard` / `halt discard` to
 lose them. A VM reset, power loss, or host shutdown bypasses these protections.
 Unformatted disks are never written by `disk save`.
 
+### After a failed write
+
+If a save or format begins writing and then fails, the device may have changed
+some or all of the disk even when it reported an error. In particular, a failed
+final save write or flush can leave a valid **new** snapshot. An immediate retry
+could then replace the other snapshot. Boreal marks RAM unsaved and blocks
+further saves in this session, including after a successful verify or load.
+`disk status` and the storage manager show the warning. Failures before any
+write attempt do not set this guard.
+
+1. Run `disk verify` or open `storage` and press **R**. Inspect both slots,
+   including their generations; **P** previews one slot without loading it.
+   Recover any important data elsewhere before accepting further risk. Verification
+   can read successfully even when the device is unreliable; it is not repair.
+2. To intentionally allow future saves, run `disk acknowledge risk` or press
+   **A**, review the displayed slots and confirm **Y** in the storage manager.
+   A fresh verification must succeed with no read error or ambiguous order.
+   Acknowledgement writes nothing, does not change RAM or its unsaved flag, and
+   does not itself save. A later save may replace a slot and lose its contents.
+3. If the disk is unformatted or cannot be verified, acknowledgement cannot
+   unblock saving. `disk format erase` is an explicit destructive alternative:
+   it can destroy all snapshots and disk metadata. A reported-success format
+   clears the guard; a format that starts writing and fails sets or retains it.
+
+The guard exists **only in RAM for this boot session**. A restart, reset, power
+loss or device replacement loses it; inspect the disk again before saving.
+`reboot` and `halt` refuse while the warning is pending unless explicitly given
+`discard`, but a VM reset or host shutdown bypasses this. Neither acknowledgement
+nor successful formatting guarantees durability, and device errors or changes
+may occur after verification.
+
 For a path-by-path view before loading anything, open `storage`, press **P**
 and choose a validated slot, then press **D** in the snapshot browser. This
 read-only overview compares the entire saved tree to RAM. See the [shell and
@@ -58,7 +90,8 @@ invalidated slot header, byte-checks the flushed payload before committing it,
 and validates the published snapshot again before clearing the unsaved flag.
 A failed verification reports an I/O error and leaves RAM marked unsaved; the
 disk may still contain a valid new snapshot if the failure occurred after the
-commit. Read-back depends on the device reporting data and flushes honestly and
+commit. The session guard described above prevents silent immediate retries.
+Read-back depends on the device reporting data and flushes honestly and
 does not guarantee survival of power loss or hardware failure. `disk verify` reads and validates
 both slots without loading, changing RAM files, or writing to disk. It reports
 valid generations, invalid or empty slots, and read errors; if a slot cannot be

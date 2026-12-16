@@ -14,6 +14,9 @@ static const uint8_t slot_magic[8] = {'B','O','R','S','N','A','P','1'};
 static uint8_t sector[SECTOR_SIZE];
 static uint8_t readback[SECTOR_SIZE];
 static uint8_t snapshot[DATA_SECTORS * SECTOR_SIZE];
+/* Volatile guard: a reboot, reset or power loss clears it. */
+static int write_uncertain;
+int disk_write_uncertain(void) { return write_uncertain; }
 
 static void zero(uint8_t *p, size_t n) { while (n--) *p++ = 0; }
 static int match(const uint8_t *a, const uint8_t *b, size_t n)
@@ -58,6 +61,7 @@ enum disk_result disk_format(void)
     if (result != DISK_OK) return result;
     /* Even a failed format can destroy the previous snapshot. */
     fs_mark_unsaved();
+    write_uncertain = 1;
     /* Invalidate the disk signature first, then both snapshots. The new
        signature is published last, after all preceding writes are flushed. */
     zero(sector, sizeof(sector));
@@ -66,6 +70,9 @@ enum disk_result disk_format(void)
     for (unsigned int i = 0; i < sizeof(disk_magic); ++i) sector[i] = disk_magic[i];
     put32(sector + 8, 1);
     if (ata_write(0, sector) || ata_flush()) return DISK_IO_ERROR;
+    /* Formatting is explicitly destructive; a reported-success format starts
+       a new disk history. This does not prove persistence across power loss. */
+    write_uncertain = 0;
     return DISK_OK;
 }
 
@@ -116,6 +123,16 @@ enum disk_result disk_verify(struct disk_report *report)
     return a && b && report->newest < 0 ? DISK_AMBIGUOUS : DISK_OK;
 }
 
+enum disk_result disk_acknowledge_write(void)
+{
+    if (!write_uncertain) return DISK_OK;
+    struct disk_report report;
+    enum disk_result result = disk_verify(&report);
+    if (result != DISK_OK) return result;
+    write_uncertain = 0;
+    return DISK_OK;
+}
+
 enum disk_result disk_compare(struct disk_comparison *comparison)
 {
     if (!comparison) return DISK_IO_ERROR;
@@ -150,6 +167,7 @@ enum disk_result disk_read_snapshot(unsigned int slot, uint8_t *out, size_t capa
 
 enum disk_result disk_save(void)
 {
+    if (write_uncertain) return DISK_WRITE_UNCERTAIN;
     enum disk_result result = disk_status();
     if (result != DISK_OK) return result;
     uint32_t a = 0, b = 0;
@@ -167,6 +185,7 @@ enum disk_result disk_save(void)
     if (!fs_snapshot_valid(snapshot)) { fs_mark_unsaved(); return DISK_IO_ERROR; }
     uint32_t expected = checksum(snapshot, FS_SNAPSHOT_SIZE);
     fs_mark_unsaved();
+    write_uncertain = 1;
 
     /* Confirm invalidation before replacing any payload sector. */
     zero(sector, sizeof(sector));
@@ -194,6 +213,7 @@ enum disk_result disk_save(void)
     if (read_slot(target, &actual_generation) != 1 || actual_generation != generation ||
         checksum(snapshot, FS_SNAPSHOT_SIZE) != expected) return DISK_IO_ERROR;
     fs_mark_saved();
+    write_uncertain = 0;
     return DISK_OK;
 }
 

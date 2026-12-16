@@ -27,11 +27,13 @@ UEFI, or a hardened security boundary.
   implemented flows, including reported fallback on latest-snapshot load.
 - [x] Refuse automatic operations when valid snapshot generations are equal
   or exactly half the sequence range apart; allow explicit slot recovery.
+- [x] Block in-session save retries after uncertain writes; provide explicit
+  review and acknowledgement, with fault tests and documented reboot limits.
 
 Remaining before considering this phase complete:
 
-- [ ] Strengthen and document handling of failures where the device may have
-  completed a write despite reporting error, and assess generation-age assumptions.
+- [ ] Review generation-age assumptions and recovery across restart or device
+  changes; the current uncertain-write guard is session-only.
 - [ ] Broaden fault-injection and interrupted-write coverage and investigate
   the previously intermittent QEMU IDE format I/O error (cause not established).
 - [ ] Define the supported virtual-device contract and known durability limits;

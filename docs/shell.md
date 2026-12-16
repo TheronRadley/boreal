@@ -68,8 +68,13 @@ ambiguous, save and automatic load are refused; preview or explicitly load a
 slot instead. See the [storage guide](storage.md) for limitations and recovery. Loading is refused while RAM has
 unsaved changes. Save first, or return to the shell for the explicit
 `disk load ... discard` commands if you intentionally want to lose changes.
-A save may replace the older snapshot, and a load replaces all RAM files. The
-manager never formats a disk; it only targets the existing primary IDE master and is
+A save may replace the older snapshot, and a load replaces all RAM files. A
+failed write blocks future saves for this session; the manager shows the warning.
+Use **R** and **P** to inspect slots, then **A** and **Y** only if accepting the
+risk that a later save replaces a snapshot. Verification or loading alone does
+not clear the warning. The shell equivalent is `disk acknowledge risk`; see
+[failed-write recovery](storage.md#after-a-failed-write) and its restart limits.
+The manager never formats a disk; it only targets the existing primary IDE master and is
 not a backup. Refresh to see changes made outside the manager.
 
 Use `files`, or select **Browse files** in the dashboard, to open the boxed
