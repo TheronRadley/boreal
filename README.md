@@ -122,8 +122,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor expectations.
   is no installer, saved system settings, networking, USB, sound, or graphical
   desktop. The shell's editor and
   filesystem are intentionally minimal. Keyboard support assumes PS/2 set 1.
-- Boot remains VGA text mode; a tested splash rasterizer exists, but graphics
-  mode setup and a safe return to the VGA interface are not implemented.
+- Boot remains VGA text mode; a splash rasterizer, framebuffer console and
+  early mapping facility exist, but graphics mode and boot integration are not
+  yet implemented.
 - BIOS/legacy VGA and GRUB boot are targeted; UEFI boot and physical hardware
   compatibility are not established. Test in a virtual machine first.
 

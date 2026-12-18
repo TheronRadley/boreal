@@ -18,6 +18,14 @@ enum vga_color {
     VGA_LIGHT_BROWN, VGA_WHITE
 };
 
+struct splash_surface;
+/* After vga_clear or vga_restore, attach an already mapped XRGB8888 display.
+   Returns -1 without switching on
+   failure. The caller must ensure the mapping remains valid and is not shared
+   with an active splash renderer or VGA memory. Rebinding redraws the current
+   console. The caller must serialize against interrupts and other rendering;
+   attaching does not change video mode or restore a hardware text mode. */
+int vga_attach_framebuffer(const struct splash_surface *surface);
 void vga_set_color(uint8_t fg, uint8_t bg);
 /* Set only the attribute used by subsequent output; do not recolor the screen. */
 void vga_set_text_color(uint8_t fg, uint8_t bg);

@@ -21,6 +21,27 @@ memory at `0xb8000` and the legacy text-mode font and hardware cursor.
 
 ## What is implemented
 
+The kernel can now validate Multiboot 1 framebuffer metadata for a bounded,
+32-bit-addressable XRGB8888 surface. Its physical-memory initializer reserves a
+bounded bootloader-reported framebuffer range even when the format is unsupported.
+This parser does not select a graphics mode, validate the platform's memory map,
+or map video memory into the kernel's page tables.
+
+The VGA API also has a framebuffer-backed console path: when explicitly attached
+to an already mapped, supported surface, it uses a RAM copy of the VGA cells and renders
+80x25 VGA-style characters, colors, cursor, scrolling and snapshots. It avoids
+VGA port I/O after attachment; the RAM copy is maintained from the first clear,
+so switching modes need not read the legacy text aperture. The normal boot path **does not attach it**.
+This is a step toward displaying the existing interface without relying on a
+BIOS mode switch. It is tested on in-memory surfaces, not on a VM graphics
+framebuffer. The 8x8 bitmap font is adapted from the public-domain `font8x8`
+project by Daniel Hepper and contributors, commit
+`8e279d2d864e79128e96188a6b9526cfa3fbfef9`:
+https://github.com/dhepper/font8x8. Twelve CP437 symbols without source glyphs
+currently render as `?`; the ASCII and box-drawing characters used by Boreal's
+VGA dashboards are included. Glyphs and colors are an approximation, not a
+promise of pixel-identical VGA output.
+
 The freestanding `splash_raster` module renders an RGB888 image into a supplied,
 validated XRGB8888 memory surface, scaling proportionally and centering it on
 black. It renders an indeterminate, caller-driven indicator without waiting or
@@ -41,16 +62,13 @@ rejection of malformed surfaces. The preview requires a PPM image viewer.
 
 ## Prerequisites for real boot integration
 
-1. Negotiate and validate a Multiboot framebuffer (including address, size,
-   pitch, format, masks, and overflow). Map and reserve it correctly across
-   paging and allocator initialization, including addresses above 128 MiB;
-   reject unsupported modes safely rather than writing to an arbitrary address.
-2. Provide a tested way to keep the existing VGA interface and exception
-   diagnostics visible after graphics. A bootloader-set VESA mode does not
-   automatically return to VGA text mode, and BIOS mode-setting cannot simply
-   be invoked from the protected-mode kernel. A safe mode restore including
-   fonts, palette, cursor and emulator/hardware compatibility, or a tested
-   framebuffer-backed equivalent of the full text console, is required.
+1. Negotiate a suitable Multiboot framebuffer, validate that its address range
+   is safe for the platform, and connect the existing mapping to boot. Reject
+   unsupported formats and arrange a fallback before changing the display.
+2. Integrate and test the framebuffer-backed console on actual virtual-device
+   modes, including exception diagnostics, cursor and full dashboard behavior.
+   A bootloader-set VESA mode does not automatically return to VGA text mode,
+   and BIOS mode-setting cannot simply be invoked from protected mode.
 3. Deliver an early, nonblocking timer/animation lifecycle, with synchronization
    against rendering and shutdown, and a fault path that displays diagnostics
    even while a splash is active. Preserve an explicitly selectable verbose
