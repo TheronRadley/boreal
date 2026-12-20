@@ -5,6 +5,9 @@ use the form `vMAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Verify format signature and snapshot-header writes with readback, retaining
+  the uncertain-write guard on failure; expand storage fault-injection tests.
+
 - Add a supervisor-only early framebuffer paging window shared with user
   address spaces, including host tests and a separate QEMU mapping test.
   Graphical boot is not yet enabled.

@@ -65,13 +65,25 @@ enum disk_result disk_format(void)
     /* Invalidate the disk signature first, then both snapshots. The new
        signature is published last, after all preceding writes are flushed. */
     zero(sector, sizeof(sector));
-    if (ata_write(0, sector) || ata_flush() || ata_write(SLOT_START(0), sector) ||
-        ata_write(SLOT_START(1), sector) || ata_flush()) return DISK_IO_ERROR;
+    if (ata_write(0, sector) || ata_flush() || ata_read(0, readback) ||
+        !match(sector, readback, SECTOR_SIZE)) return DISK_IO_ERROR;
+    if (ata_write(SLOT_START(0), sector) || ata_write(SLOT_START(1), sector) || ata_flush())
+        return DISK_IO_ERROR;
+    /* Do not publish a new signature if either old slot header survived. */
+    for (unsigned int i = 0; i < 2; ++i)
+        if (ata_read(SLOT_START(i), readback) || !match(sector, readback, SECTOR_SIZE))
+            return DISK_IO_ERROR;
     for (unsigned int i = 0; i < sizeof(disk_magic); ++i) sector[i] = disk_magic[i];
     put32(sector + 8, 1);
-    if (ata_write(0, sector) || ata_flush()) return DISK_IO_ERROR;
-    /* Formatting is explicitly destructive; a reported-success format starts
-       a new disk history. This does not prove persistence across power loss. */
+    if (ata_write(0, sector) || ata_flush() || ata_read(0, readback) ||
+        !match(sector, readback, SECTOR_SIZE)) return DISK_IO_ERROR;
+    /* Recheck both invalidations after publishing, before clearing the guard. */
+    zero(sector, sizeof(sector));
+    for (unsigned int i = 0; i < 2; ++i)
+        if (ata_read(SLOT_START(i), readback) || !match(sector, readback, SECTOR_SIZE))
+            return DISK_IO_ERROR;
+    /* Formatting is explicitly destructive; a verified format starts a new
+       disk history. Readback does not prove persistence across power loss. */
     write_uncertain = 0;
     return DISK_OK;
 }

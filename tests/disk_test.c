@@ -428,9 +428,72 @@ int main(void)
     assert(!fs_snapshot_valid(snapshot));
     assert(fs_import(snapshot) < 0 && !fs_has_unsaved_changes());
     assert(!strcmp(fs_read(fs_resolve("/docs/note")), "original"));
+    /* Use two valid slots so a lost header invalidation is observable. */
+    assert(fs_write("/docs/note", "second format fixture") == 0);
+    assert(disk_save() == DISK_OK);
+    assert(disk_verify(&report) == DISK_OK && report.slots[0].state == DISK_SLOT_VALID &&
+           report.slots[1].state == DISK_SLOT_VALID);
+    assert(fs_cd("/docs") == 0);
+    fs_export(preview);
+    int format_cwd = fs_cwd();
     /* Formatting can fail after any write reached the disk or any flush.
        A successful explicit destructive reformat starts a new history. */
     memcpy(baseline, image, sizeof(image));
+    /* Reported-success writes may be silently dropped or corrupted. Confirm
+       abort before publication on invalidations, and never clear the guard. */
+    for (int corrupt = 0; corrupt < 2; ++corrupt) for (int failure = 0; failure < 4; ++failure) {
+        memcpy(image, baseline, sizeof(image));
+        int start = write_operations;
+        if (corrupt) corrupt_on_write = start + failure + 1;
+        else ignore_on_write = start + failure + 1;
+        assert(disk_format() == DISK_IO_ERROR && disk_write_uncertain() && fs_has_unsaved_changes());
+        corrupt_on_write = ignore_on_write = -1;
+        /* Writes 2 and 3 share a flush, but publication is write 4. */
+        assert(write_operations - start == (failure == 0 ? 1 : failure < 3 ? 3 : 4));
+        if (failure == 0) assert(!memcmp(image[1], baseline[1], (data_count + 1u) * 512u));
+        if (failure > 0 && failure < 3) {
+            assert(disk_status() == DISK_UNFORMATTED && image[0][0] == 0);
+        }
+        fs_export(sentinel);
+        assert(!memcmp(preview, sentinel, sizeof(preview)) && fs_cwd() == format_cwd);
+        assert_save_blocked();
+        assert(disk_format() == DISK_OK && !disk_write_uncertain());
+    }
+    /* Inject failure into every pre- and post-publication readback. */
+    const int format_write_counts[] = {1, 3, 3, 4, 4, 4};
+    const int format_read_counts[] = {1, 1, 2, 1, 2, 3};
+    for (unsigned int i = 0; i < sizeof(format_write_counts) / sizeof(format_write_counts[0]); ++i) {
+        memcpy(image, baseline, sizeof(image));
+        int start = write_operations;
+        read_after_write = start + format_write_counts[i];
+        read_after_count = 0; fail_after_read = format_read_counts[i];
+        assert(disk_format() == DISK_IO_ERROR && disk_write_uncertain() && fs_has_unsaved_changes());
+        read_after_write = fail_after_read = -1;
+        assert(write_operations - start == format_write_counts[i]);
+        if (format_write_counts[i] < 4) assert(image[0][0] == 0);
+        fs_export(sentinel);
+        assert(!memcmp(preview, sentinel, sizeof(preview)) && fs_cwd() == format_cwd);
+        assert_save_blocked();
+        assert(disk_format() == DISK_OK && !disk_write_uncertain());
+    }
+    /* A header that changes after pre-publication verification is detected by
+       the final pass, even though the newly published signature is readable. */
+    for (unsigned int slot = 0; slot < 2; ++slot) {
+        memcpy(image, baseline, sizeof(image));
+        watch_lba = (int)(1u + slot * (1u + data_count));
+        watch_hits = 0; mutate_on_hit = 2; mutate_payload = 0;
+        assert(disk_format() == DISK_IO_ERROR && disk_write_uncertain());
+        watch_lba = -1; mutate_on_hit = 0;
+        assert(disk_status() == DISK_OK);
+        assert_save_blocked();
+        assert(disk_format() == DISK_OK && !disk_write_uncertain());
+    }
+    memcpy(image, baseline, sizeof(image));
+    assert(disk_format() == DISK_OK && !disk_write_uncertain());
+    assert(disk_verify(&report) == DISK_OK && report.newest == -1 &&
+           report.slots[0].state == DISK_SLOT_INVALID && report.slots[1].state == DISK_SLOT_INVALID);
+    assert(fs_has_unsaved_changes() && fs_cwd() == format_cwd);
+    fs_export(sentinel); assert(!memcmp(preview, sentinel, sizeof(preview)));
     for (int failure = 0; failure < 4; ++failure) {
         memcpy(image, baseline, sizeof(image));
         complete_then_fail = write_operations + failure + 1;

@@ -12,7 +12,8 @@ the ISO at IDE secondary master. Leave EFI disabled.
 **Never attach a host physical disk or any disk containing data you need.**
 `disk format erase` overwrites sector 0 and snapshot headers on the primary
 IDE master, destroying its partition/boot metadata and Boreal snapshots.
-There is no undo and no protection from choosing the wrong disk.
+There is no undo and no protection from choosing the wrong disk. Formatting
+invalidates the snapshot headers; it is not secure erasure of the old payloads.
 
 ```text
 disk status             # inspect disk and RAM change status; never writes
@@ -69,8 +70,9 @@ write attempt do not set this guard.
    does not itself save. A later save may replace a slot and lose its contents.
 3. If the disk is unformatted or cannot be verified, acknowledgement cannot
    unblock saving. `disk format erase` is an explicit destructive alternative:
-   it can destroy all snapshots and disk metadata. A reported-success format
-   clears the guard; a format that starts writing and fails sets or retains it.
+   it can destroy all snapshots and disk metadata. A format that passes all
+   write, flush and readback checks clears the guard; one that starts writing
+   and then fails sets or retains it.
 
 The guard exists **only in RAM for this boot session**. A restart, reset, power
 loss or device replacement loses it; inspect the disk again before saving.
@@ -123,6 +125,30 @@ want them to become the newest snapshot. Only two slots are retained and later
 saves overwrite the older slot. Snapshot recovery is
 experimental and best-effort, not a guarantee against power loss or faulty
 storage. Back up anything important outside Boreal.
+
+### Device behavior and durability limits
+
+This experimental implementation expects a dedicated, sufficiently large
+legacy primary IDE master with LBA28, 512-byte logical sectors, working PIO
+reads/writes and ATA cache-flush commands. QEMU's legacy IDE virtual disk is
+exercised by CI; the documented VirtualBox configuration is a target setup,
+not a claim that every VirtualBox version, controller or storage backend has
+been verified. Do not attach a host physical disk or valuable disk image.
+
+For formatting, Boreal writes, flushes and reads back an invalid disk signature,
+then invalidates and reads back both snapshot headers before publishing the new
+signature. It flushes and verifies that signature and checks the headers again.
+A mismatch or read error returns an I/O error and retains the session write
+warning; the operation may nevertheless have destroyed data. These checks catch
+some lost or corrupted writes only when subsequent reads expose them. They
+cannot detect a device that returns stale or misleading data consistently.
+
+The snapshot protocol relies on the virtual device honoring command ordering,
+flush completion and consistent read-after-write behavior. Even a successful
+flush and readback do **not** establish persistence through a host crash, power
+failure, hypervisor cache failure, disk replacement or malicious device behavior.
+The two slots and checksums are best-effort recovery aids, not a transaction or
+backup guarantee. The in-session write warning does not survive restart.
 
 The IDE driver polls with a five-second PIT-based timeout per operation, plus
 a finite fallback if timer interrupts stop. When an ATA polling failure is

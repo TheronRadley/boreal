@@ -29,6 +29,8 @@ UEFI, or a hardened security boundary.
   or exactly half the sequence range apart; allow explicit slot recovery.
 - [x] Block in-session save retries after uncertain writes; provide explicit
   review and acknowledgement, with fault tests and documented reboot limits.
+- [x] Read back format invalidations and the final signature, with host fault
+  injection for lost/corrupt writes and failed verification reads.
 
 Remaining before considering this phase complete:
 
@@ -36,8 +38,8 @@ Remaining before considering this phase complete:
   changes; the current uncertain-write guard is session-only.
 - [ ] Broaden fault-injection and interrupted-write coverage and investigate
   the previously intermittent QEMU IDE format I/O error (cause not established).
-- [ ] Define the supported virtual-device contract and known durability limits;
-  review the storage workflow against it without claiming power-loss guarantees.
+- [ ] Validate the documented virtual-device contract across supported setups
+  and review the storage workflow without claiming power-loss guarantees.
 
 Until then, persistence remains experimental and is **not a backup**. Use
 only a dedicated disposable virtual disk; see [storage](storage.md).
